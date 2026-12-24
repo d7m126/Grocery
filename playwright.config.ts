@@ -27,6 +27,14 @@ export default defineConfig({
     url: baseURL,
     timeout: 180_000,
     reuseExistingServer: false,
-    env: { DATABASE_URL: testDatabaseUrl, PORT: String(port) },
+    env: {
+      DATABASE_URL: testDatabaseUrl,
+      PORT: String(port),
+      AUTH_SECRET: "test-only-secret-not-for-real-use-0123456789",
+      SMS_PROVIDER: "console",
+      // Repeated runs share one test database.
+      SMS_LIMIT_PER_IP_PER_HOUR: "10000",
+      SMS_LIMIT_GLOBAL_PER_HOUR: "10000",
+    },
   },
 });

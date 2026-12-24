@@ -18,6 +18,5 @@ export async function setLocale(formData: FormData) {
     maxAge: ONE_YEAR_SECONDS,
     sameSite: "lax",
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
   });
 }

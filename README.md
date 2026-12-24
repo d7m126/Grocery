@@ -2,7 +2,8 @@
 
 A mobile web app for sending grocery lists to your contacts and sharing lists
 with your household. So far it has the basic layout in English and Arabic and a
-database connection. The features come later.
+database connection, and you can sign in with your phone number. The other
+features come later.
 
 Built with Next.js, React, TypeScript, Prisma and PostgreSQL.
 
@@ -29,13 +30,19 @@ Run these commands in the project folder.
    cp .env.example .env
    ```
 
-3. Start the database. This also creates the test database:
+3. In `.env`, fill in `AUTH_SECRET`. This command makes a value for it:
+
+   ```sh
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+   ```
+
+4. Start the database. This also creates the test database:
 
    ```sh
    docker compose up -d --wait
    ```
 
-4. Prepare the database:
+5. Prepare the database:
 
    ```sh
    npm run db:deploy
@@ -59,10 +66,56 @@ npm run build
 npm start
 ```
 
-The app reads two settings from the environment: `DATABASE_URL` (the database
-address) and `PORT` (optional, default 3000). On a hosting service, set them
-there instead of using a `.env` file, and run `npm run db:deploy` on each
-release.
+The app reads its settings from the environment:
+
+| Setting | Meaning |
+| --- | --- |
+| `DATABASE_URL` | The database address |
+| `AUTH_SECRET` | At least 32 random characters. Sign-in does not work without it |
+| `SMS_PROVIDER` | How codes are sent. Only `console` exists so far |
+| `SMS_LIMIT_PER_IP_PER_HOUR` | Optional, default 20 |
+| `SMS_LIMIT_GLOBAL_PER_HOUR` | Optional, default 100 |
+| `TRUSTED_PROXY_HOPS` | Optional, see below |
+| `PORT` | Optional, default 3000 |
+
+On a hosting service, set them there instead of using a `.env` file, and run
+`npm run db:deploy` on each release. Use HTTPS: in this mode the sign-in cookie
+is only sent over secure connections (browsers make an exception for
+`localhost`).
+
+## Sign in
+
+People sign in with a mobile number and a 6-digit code.
+
+**While developing**, set `SMS_PROVIDER=console`. No SMS is sent: the code is
+written to the terminal that runs the app, on a line like
+`[SMS to +966512345678] Your Grocery code is: 123456`. Never use this on a real
+server, because anyone who can read the log could sign in. A real SMS service
+is added later. Until then a server without `console` shows that codes cannot
+be sent.
+
+Limits:
+
+- A code works once, for 5 minutes, and allows 5 wrong tries. A new code
+  replaces the old one.
+- One number: a code every 60 seconds at most, 5 codes in an hour, and 20 wrong
+  tries in 24 hours.
+- One IP address: 20 codes in an hour.
+- Everyone together: 100 codes in an hour. This caps the SMS cost if someone
+  abuses the form. Raise it as the app grows.
+
+The app cannot tell a visitor's IP address by itself, because the
+`X-Forwarded-For` header can be faked. If there are proxies or a load balancer
+in front of it that add to that header, set `TRUSTED_PROXY_HOPS` to how many
+there are (often `1`). Check this with your hosting service: too high a number
+lets people fake their address. While it is unset, there is no limit per IP
+address; the other limits still apply.
+
+A sign-in lasts 30 days from the last use. Changing `AUTH_SECRET` cancels codes
+that were not used yet; people stay signed in.
+
+Pages that need a signed-in user call `requireUser()` from `src/auth/session.ts`
+with their own path, so that people come back to them after signing in.
 
 ## Languages and texts
 

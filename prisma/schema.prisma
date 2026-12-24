@@ -1,4 +1,4 @@
-// Database models. There are none yet: later tasks add them here.
+// Database models.
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -6,4 +6,46 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+model User {
+  id        String    @id @default(uuid()) @db.Uuid
+  // In E.164 form, for example +966512345678.
+  phone     String    @unique
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  sessions  Session[]
+}
+
+// A code sent by SMS. Kept for a day, because the send and guess limits are
+// counted from these rows.
+model SignInCode {
+  id             String    @id @default(uuid()) @db.Uuid
+  phone          String
+  // HMAC of the phone and code; the code itself is never stored.
+  codeHash       String
+  // Where the request came from, if that is known.
+  ip             String?
+  createdAt      DateTime  @db.Timestamptz(3)
+  expiresAt      DateTime  @db.Timestamptz(3)
+  usedAt         DateTime? @db.Timestamptz(3)
+  // Set when a newer code replaces this one, or when sending it failed.
+  invalidatedAt  DateTime? @db.Timestamptz(3)
+  sendFailed     Boolean   @default(false)
+  failedAttempts Int       @default(0)
+
+  @@index([phone, createdAt])
+  @@index([ip, createdAt])
+  @@index([createdAt])
+}
+
+model Session {
+  // SHA-256 of the token in the cookie; the token itself is never stored.
+  tokenHash String   @id
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([expiresAt])
 }

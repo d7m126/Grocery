@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 
-import { lowContrastTexts, setLocale, type Locale } from "./helpers";
+import { lowContrastTexts, setLocale, signIn, type Locale } from "./helpers";
 
 const locales = {
   en: {
@@ -8,7 +8,8 @@ const locales = {
     description: "Send grocery lists to your contacts.",
     nav: "Main",
     tabs: ["Lists", "Inbox", "Household", "Profile"],
-    empty: ["No lists yet", "Your inbox is empty", "No household yet", "Nothing here yet"],
+    empty: ["No lists yet", "Your inbox is empty", "No household yet"],
+    profile: ["Your phone number", "Sign out"],
     notFound: ["Page not found", "Go to your lists"],
     // The only text allowed in the other script: the switch.
     other: "العربية",
@@ -19,7 +20,8 @@ const locales = {
     description: "أرسل قوائم المشتريات إلى جهات اتصالك.",
     nav: "القائمة الرئيسية",
     tabs: ["القوائم", "الوارد", "البيت", "حسابي"],
-    empty: ["لا توجد قوائم بعد", "صندوق الوارد فارغ", "لا يوجد بيت بعد", "لا يوجد شيء هنا بعد"],
+    empty: ["لا توجد قوائم بعد", "صندوق الوارد فارغ", "لا يوجد بيت بعد"],
+    profile: ["رقم جوالك", "تسجيل الخروج"],
     notFound: ["الصفحة غير موجودة", "اذهب إلى قوائمك"],
     other: "English",
     foreign: /\p{Script=Latin}/u,
@@ -37,8 +39,11 @@ for (const locale of Object.keys(locales) as Locale[]) {
   const text = locales[locale];
 
   test.describe(`layout in ${locale}`, () => {
+    let phone: string;
+
     test.beforeEach(async ({ context, baseURL }) => {
       await setLocale(context, baseURL!, locale);
+      ({ phone } = await signIn(context, baseURL!));
     });
 
     test("each tab opens its page and is marked as current", async ({ page }) => {
@@ -52,7 +57,17 @@ for (const locale of Object.keys(locales) as Locale[]) {
 
         await expect(page).toHaveURL(new URL(paths[index], page.url()).href);
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(text.tabs[index]);
-        await expect(page.getByRole("heading", { level: 2 })).toHaveText(text.empty[index]);
+        if (paths[index] === "/profile") {
+          const [label, signOut] = text.profile;
+          const main = page.getByRole("main");
+          await expect(main.getByText(label)).toBeVisible();
+          // Shown in the international format, with spaces.
+          const digits = phone.slice(4).split("").join(" ?");
+          await expect(main.locator("bdi[dir=ltr]")).toHaveText(new RegExp(`^\\+966 ?${digits}$`));
+          await expect(main.getByRole("button", { name: signOut })).toBeVisible();
+        } else {
+          await expect(page.getByRole("heading", { level: 2 })).toHaveText(text.empty[index]);
+        }
         const current = nav.locator("[aria-current]");
         await expect(current).toHaveCount(1);
         await expect(current).toHaveAttribute("aria-current", "page");
@@ -114,6 +129,9 @@ for (const locale of Object.keys(locales) as Locale[]) {
             await expectTouchSize(link);
             // A label wider than its tab would run into its neighbour.
             expect(await link.evaluate((a) => a.scrollWidth - a.clientWidth), path).toBeLessThanOrEqual(0);
+          }
+          if (path === "/profile") {
+            await expectTouchSize(page.getByRole("button", { name: text.profile[1] }));
           }
           // Stays at the bottom of the screen.
           const nav = (await page.getByRole("navigation").boundingBox())!;

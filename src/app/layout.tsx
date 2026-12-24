@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { unstable_rethrow } from "next/navigation";
 
+import { getCurrentUser } from "@/auth/session";
 import { BottomNav } from "@/components/bottom-nav";
 import { LanguageSwitch } from "@/components/language-switch";
 import { LocaleProvider } from "@/i18n/client";
@@ -25,11 +27,24 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// Only decides what to show; pages that need a user call requireUser. An
+// unreachable database must not take down the 404 and error pages.
+async function isSignedIn() {
+  try {
+    return (await getCurrentUser()) !== null;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Could not check the session:", error);
+    return false;
+  }
+}
+
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const locale = await getLocale();
   const messages = await getMessages();
+  const signedIn = await isSignedIn();
 
   return (
     <html lang={locale} dir={direction(locale)}>
@@ -42,7 +57,7 @@ export default async function RootLayout({
             </div>
           </header>
           <main className={styles.main}>{children}</main>
-          <BottomNav />
+          {signedIn && <BottomNav />}
         </LocaleProvider>
       </body>
     </html>

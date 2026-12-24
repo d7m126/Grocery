@@ -1,0 +1,78 @@
+.step,
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.step {
+  gap: var(--space-4);
+}
+
+.step p {
+  margin: 0;
+}
+
+.field {
+  inline-size: 100%;
+  min-block-size: var(--touch-size);
+  margin-block-end: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-muted);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  /* 16px or more, or iOS zooms in on focus. */
+  font: inherit;
+}
+
+.field[aria-invalid="true"] {
+  border: 2px solid var(--color-error);
+}
+
+/* Phone and code are read left to right, but line up with the Arabic page. */
+:global(html[dir="rtl"]) input.field {
+  text-align: right;
+}
+
+.code {
+  font-size: 1.25rem;
+  letter-spacing: 0.3em;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.primary,
+.secondary {
+  min-block-size: var(--touch-size);
+  padding-inline: var(--space-4);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--color-primary);
+  color: var(--color-surface);
+}
+
+.secondary {
+  background: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

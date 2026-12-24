@@ -19,6 +19,10 @@ export function BottomNav() {
   const pathname = usePathname();
   const messages = useMessages();
 
+  // The layout is not rendered again on every navigation, so a session that
+  // ran out could otherwise leave the tabs on the sign-in page.
+  if (pathname === "/sign-in") return null;
+
   return (
     <nav className={styles.nav} aria-label={messages.mainNavigation}>
       <ul className={styles.tabs}>

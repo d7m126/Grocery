@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { requireUser } from "@/auth/session";
 import { EmptyState } from "@/components/empty-state";
 import { InboxIcon } from "@/components/icons";
 import { getMessages } from "@/i18n/server";
@@ -9,6 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function InboxPage() {
+  await requireUser("/inbox");
   const { inbox } = await getMessages();
 
   return (

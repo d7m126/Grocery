@@ -14,7 +14,7 @@ export default function GlobalError({
   return (
     <html lang="ar" dir="rtl">
       <body>
-        <title>{messages.ar.error.title}</title>
+        <title>{locales.map((l) => messages[l].error.title).join(" | ")}</title>
         {locales.map((locale) => (
           <section
             key={locale}

@@ -36,5 +36,7 @@ describe("global error page", () => {
       expect(html).toContain(messages[locale].error.title);
       expect(html).toContain(messages[locale].error.retry);
     }
+    const title = locales.map((locale) => messages[locale].error.title).join(" | ");
+    expect(html).toContain(`<title>${title}</title>`);
   });
 });

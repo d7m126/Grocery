@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { lowContrastTexts, setLocale } from "./helpers";
+import { lowContrastTexts, setLocale, signIn } from "./helpers";
 
 // No page can fail on its own yet, so the server's answer for the inbox page is
 // altered to carry a render error, once.
@@ -14,6 +14,7 @@ for (const [locale, tab, title, text, retry, heading] of [
     baseURL,
   }) => {
     await setLocale(context, baseURL!, locale);
+    await signIn(context, baseURL!);
     let broken = false;
     await page.route("**/inbox*", async (route) => {
       const headers = route.request().headers();

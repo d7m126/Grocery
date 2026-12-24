@@ -16,6 +16,10 @@ export default defineConfig({
     passWithNoTests: true,
     globalSetup: "./vitest.global-setup.ts",
     // Tests must never touch the development database.
-    env: { DATABASE_URL: process.env.TEST_DATABASE_URL ?? "" },
+    env: {
+      DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
+      AUTH_SECRET: "test-only-secret-not-for-real-use-0123456789",
+      SMS_PROVIDER: "console",
+    },
   },
 });

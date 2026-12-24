@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-import { setLocale } from "./helpers";
+import { setLocale, signIn } from "./helpers";
 
 test("home page shows the lists on a phone screen", async ({ page, context, baseURL }) => {
   await setLocale(context, baseURL!, "en");
+  await signIn(context, baseURL!);
 
   const response = await page.goto("/");
 

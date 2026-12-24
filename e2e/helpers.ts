@@ -1,6 +1,62 @@
+import { createHash, createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
+import { Client, type QueryResultRow } from "pg";
 
 export type Locale = "en" | "ar";
+
+// The same value as in playwright.config.ts.
+const AUTH_SECRET = "test-only-secret-not-for-real-use-0123456789";
+
+/** A made-up but valid Saudi mobile number, so that tests do not share rows. */
+export const randomPhone = () => `+96650${String(randomInt(10_000_000)).padStart(7, "0")}`;
+
+export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/** Runs one statement on the TEST database, which the app under test uses. */
+export async function query<Row extends QueryResultRow>(sql: string, values: unknown[] = []) {
+  const client = new Client({ connectionString: process.env.TEST_DATABASE_URL });
+  await client.connect();
+  try {
+    return (await client.query<Row>(sql, values)).rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** A new user with a session, written straight to the database. */
+export async function createSession() {
+  const phone = randomPhone();
+  const userId = randomUUID();
+  const token = randomBytes(32).toString("base64url");
+  await query('INSERT INTO "User" (id, phone) VALUES ($1, $2)', [userId, phone]);
+  await query(
+    `INSERT INTO "Session" ("tokenHash", "userId", "expiresAt")
+     VALUES ($1, $2, now() + interval '30 days')`,
+    [tokenHash(token), userId],
+  );
+  return { phone, userId, token };
+}
+
+/** Signs the browser in as a new user. */
+export async function signIn(context: BrowserContext, baseURL: string) {
+  const session = await createSession();
+  await context.addCookies([{ name: "session", value: session.token, url: baseURL }]);
+  return session;
+}
+
+/**
+ * Makes `code` the current code of a number, since the one that was sent is
+ * only in the server's log.
+ */
+export async function setCode(phone: string, code: string) {
+  const hash = createHmac("sha256", AUTH_SECRET).update(`${phone}:${code}`).digest("hex");
+  const rows = await query(
+    `UPDATE "SignInCode" SET "codeHash" = $2
+     WHERE phone = $1 AND "usedAt" IS NULL AND "invalidatedAt" IS NULL RETURNING id`,
+    [phone, hash],
+  );
+  if (rows.length !== 1) throw new Error(`Expected one current code, found ${rows.length}`);
+}
 
 /** Saves the language choice, as the language switch would. */
 export async function setLocale(context: BrowserContext, baseURL: string, locale: string) {
