@@ -1,8 +1,8 @@
 # Grocery
 
 A mobile web app for sending grocery lists to your contacts and sharing lists
-with your household. This is the first step: an empty app with a database
-connection. The features come later.
+with your household. So far it has the basic layout in English and Arabic and a
+database connection. The features come later.
 
 Built with Next.js, React, TypeScript, Prisma and PostgreSQL.
 
@@ -64,6 +64,36 @@ address) and `PORT` (optional, default 3000). On a hosting service, set them
 there instead of using a `.env` file, and run `npm run db:deploy` on each
 release.
 
+## Languages and texts
+
+The app is in English and Arabic (shown right to left). On a first visit it uses
+the browser's language, or Arabic if the browser asks for neither. The button at
+the top changes the language, and the choice is saved in a cookie for a year.
+Page addresses are the same in both languages.
+
+All texts are in `src/i18n/messages/`: `en.ts` for English and `ar.ts` for
+Arabic. To add a text:
+
+1. Add a key and the English text to `en.ts`.
+2. Add the same key and the Arabic text to `ar.ts`. `npm run typecheck` fails if
+   you forget.
+3. Use it. In a server component:
+
+   ```tsx
+   const messages = await getMessages(); // from "@/i18n/server"
+   ```
+
+   In a client component:
+
+   ```tsx
+   const messages = useMessages(); // from "@/i18n/client"
+   ```
+
+   Then write `{messages.lists.title}` where the text should appear.
+
+In CSS, use logical properties such as `margin-inline-start` instead of
+`margin-left`, so that Arabic pages mirror correctly.
+
 ## Test
 
 The database must be running. Tests use `TEST_DATABASE_URL`, not your
@@ -103,6 +133,7 @@ This builds the app and starts it on port 3100 for you.
 | `npm test`           | Run unit and integration tests                      |
 | `npm run test:e2e`   | Run end-to-end tests                                |
 | `npm run db:migrate` | After changing `prisma/schema.prisma`: create and apply a migration (development) |
+| `npm run db:generate` | Update the database client code. Run it after `db:migrate` |
 | `npm run db:deploy`  | Apply existing migrations (servers and first setup) |
 
 ## Stop the database

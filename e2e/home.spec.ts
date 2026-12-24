@@ -1,11 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-test("home page shows Grocery on a phone screen", async ({ page }) => {
+import { setLocale } from "./helpers";
+
+test("home page shows the lists on a phone screen", async ({ page, context, baseURL }) => {
+  await setLocale(context, baseURL!, "en");
+
   const response = await page.goto("/");
 
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle("Grocery");
-  await expect(page.getByRole("heading", { level: 1, name: "Grocery" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Lists" })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("Grocery")).toBeVisible();
 });
 
 test("health endpoint reports the database is reachable", async ({ request }) => {

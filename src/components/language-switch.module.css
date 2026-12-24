@@ -1,0 +1,11 @@
+.button {
+  min-block-size: var(--touch-size);
+  min-inline-size: var(--touch-size);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
