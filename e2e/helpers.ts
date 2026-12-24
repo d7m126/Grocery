@@ -24,11 +24,11 @@ export async function query<Row extends QueryResultRow>(sql: string, values: unk
 }
 
 /** A new user with a session, written straight to the database. */
-export async function createSession() {
+export async function createSession(name: string | null = "Test User") {
   const phone = randomPhone();
   const userId = randomUUID();
   const token = randomBytes(32).toString("base64url");
-  await query('INSERT INTO "User" (id, phone) VALUES ($1, $2)', [userId, phone]);
+  await query('INSERT INTO "User" (id, phone, name) VALUES ($1, $2, $3)', [userId, phone, name]);
   await query(
     `INSERT INTO "Session" ("tokenHash", "userId", "expiresAt")
      VALUES ($1, $2, now() + interval '30 days')`,
@@ -38,8 +38,8 @@ export async function createSession() {
 }
 
 /** Signs the browser in as a new user. */
-export async function signIn(context: BrowserContext, baseURL: string) {
-  const session = await createSession();
+export async function signIn(context: BrowserContext, baseURL: string, name?: string | null) {
+  const session = await createSession(name);
   await context.addCookies([{ name: "session", value: session.token, url: baseURL }]);
   return session;
 }

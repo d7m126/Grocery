@@ -50,7 +50,7 @@ describe("sessions", () => {
       path: "/",
       maxAge: 2_592_000,
     });
-    expect(await getCurrentUser()).toEqual({ id: user.id, phone: user.phone });
+    expect(await getCurrentUser()).toEqual({ id: user.id, phone: user.phone, name: null });
   });
 
   it("makes a new token at every sign-in and ends the old session", async () => {

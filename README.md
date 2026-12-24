@@ -2,8 +2,8 @@
 
 A mobile web app for sending grocery lists to your contacts and sharing lists
 with your household. So far it has the basic layout in English and Arabic and a
-database connection, and you can sign in with your phone number. The other
-features come later.
+database connection, you can sign in with your phone number, set your name and
+manage your contacts. The other features come later.
 
 Built with Next.js, React, TypeScript, Prisma and PostgreSQL.
 
@@ -114,8 +114,21 @@ address; the other limits still apply.
 A sign-in lasts 30 days from the last use. Changing `AUTH_SECRET` cancels codes
 that were not used yet; people stay signed in.
 
-Pages that need a signed-in user call `requireUser()` from `src/auth/session.ts`
-with their own path, so that people come back to them after signing in.
+Pages and actions that need a signed-in user call `requireUser()` from
+`src/auth/session.ts` with their own path, so that people come back to them after
+signing in. It also asks new users for their name first, so the user it returns
+always has one.
+
+## Contacts
+
+People add each other by mobile number, from Profile. The other person accepts or
+declines the request. No SMS is sent: a request to a number without an account
+waits until that person signs up. The sender cannot tell whether a number has an
+account, or has declined or blocked them.
+
+A user can send 20 requests in 24 hours and have 500 contacts. Code that needs
+contacts uses `listContacts()` and `areContacts()` from
+`src/contacts/contacts.ts`.
 
 ## Languages and texts
 

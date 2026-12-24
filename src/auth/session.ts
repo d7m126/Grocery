@@ -5,27 +5,31 @@ import { cache } from "react";
 
 import { getPrisma } from "@/lib/prisma";
 
-import { signInPath } from "./return-path";
+import { signInPath, welcomePath } from "./return-path";
 import { SESSION_SECONDS, sessionCookie, sessionCookieOptions } from "./session-cookie";
 
 // The database expiry moves forward at most this often.
 const EXTEND_AFTER_MS = 24 * 60 * 60_000;
 
-export type CurrentUser = { id: string; phone: string };
+/** Whoever is signed in. New users have no name yet. */
+export type SessionUser = { id: string; phone: string; name: string | null };
+
+/** A signed-in user with a complete profile. */
+export type CurrentUser = SessionUser & { name: string };
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 const newExpiry = () => new Date(Date.now() + SESSION_SECONDS * 1000);
 
 /** The signed-in user, checked against the database, or null. */
-export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(sessionCookie)?.value;
   if (!token) return null;
 
   const tokenHash = hashToken(token);
   const session = await getPrisma().session.findUnique({
     where: { tokenHash },
-    select: { expiresAt: true, user: { select: { id: true, phone: true } } },
+    select: { expiresAt: true, user: { select: { id: true, phone: true, name: true } } },
   });
   if (!session || session.expiresAt.getTime() <= Date.now()) return null;
 
@@ -42,11 +46,21 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 });
 
 /**
- * For every page and action that needs a signed-in user. `returnTo` is the
- * path to come back to after signing in.
+ * A signed-in user who may still lack a name. Only for giving the name; other
+ * pages and actions use requireUser.
+ */
+export async function requireSession(returnTo: string): Promise<SessionUser> {
+  return (await getCurrentUser()) ?? redirect(signInPath(returnTo));
+}
+
+/**
+ * For every page and action that needs a signed-in user. It also makes sure
+ * they have a name. `returnTo` is the path to come back to afterwards.
  */
 export async function requireUser(returnTo: string): Promise<CurrentUser> {
-  return (await getCurrentUser()) ?? redirect(signInPath(returnTo));
+  const user = await requireSession(returnTo);
+  if (user.name === null) redirect(welcomePath(returnTo));
+  return { ...user, name: user.name };
 }
 
 /** Only in server actions and route handlers: it sets the cookie. */

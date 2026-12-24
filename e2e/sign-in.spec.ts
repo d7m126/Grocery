@@ -22,6 +22,10 @@ const texts = {
     resend: "Send a new code",
     change: "Change number",
     signOut: "Sign out",
+    welcome: "What is your name?",
+    name: "Your name",
+    continue: "Continue",
+    myName: "Sara",
     inbox: "Inbox",
     profile: "Profile",
     invalidPhone: "Enter a valid mobile number.",
@@ -42,6 +46,10 @@ const texts = {
     resend: "أرسل رمزًا جديدًا",
     change: "تغيير الرقم",
     signOut: "تسجيل الخروج",
+    welcome: "ما اسمك؟",
+    name: "اسمك",
+    continue: "متابعة",
+    myName: "سارة",
     inbox: "الوارد",
     profile: "حسابي",
     invalidPhone: "أدخل رقم جوال صحيحًا.",
@@ -90,6 +98,14 @@ async function sendCode(page: Page, locale: Locale, phone: string) {
 async function enterCode(page: Page, locale: Locale, code: string) {
   await field(page, texts[locale].code).fill(code);
   await button(page, texts[locale].verify).click();
+}
+
+/** New numbers are asked for a name before the page they wanted. */
+async function giveName(page: Page, locale: Locale) {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(texts[locale].welcome);
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await field(page, texts[locale].name).fill(texts[locale].myName);
+  await button(page, texts[locale].continue).click();
 }
 
 for (const locale of ["en", "ar"] as const) {
@@ -152,6 +168,9 @@ for (const locale of ["en", "ar"] as const) {
 
       await enterCode(page, locale, arabic("424242"));
 
+      await expect(page).toHaveURL(`${baseURL}/welcome?next=%2Finbox`);
+      await expectNoProblems(page, locale);
+      await giveName(page, locale);
       await expect(page).toHaveURL(`${baseURL}/inbox`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(text.inbox);
       await expect(page.getByRole("navigation")).toBeVisible();
@@ -218,6 +237,7 @@ for (const locale of ["en", "ar"] as const) {
       await enterCode(page, locale, "111111");
       await expect(alert(page)).toHaveText(text.wrongCode);
       await enterCode(page, locale, "222222");
+      await giveName(page, locale);
       await expect(page.getByRole("navigation")).toBeVisible();
     });
 
@@ -298,6 +318,8 @@ test.describe("visitors", () => {
 
       await enterCode(page, "en", "424242");
 
+      await expect(page).toHaveURL(`${baseURL}/welcome`);
+      await giveName(page, "en");
       await expect(page.getByRole("navigation")).toBeVisible();
       await expect(page).toHaveURL(`${baseURL}/`);
     });

@@ -21,7 +21,8 @@ export function BottomNav() {
 
   // The layout is not rendered again on every navigation, so a session that
   // ran out could otherwise leave the tabs on the sign-in page.
-  if (pathname === "/sign-in") return null;
+  // Nor before the user has a name.
+  if (pathname === "/sign-in" || pathname === "/welcome") return null;
 
   return (
     <nav className={styles.nav} aria-label={messages.mainNavigation}>
@@ -31,7 +32,14 @@ export function BottomNav() {
             <Link
               href={href}
               className={styles.tab}
-              aria-current={pathname === href ? "page" : undefined}
+              // Contacts is a page inside Profile.
+              aria-current={
+                pathname === href
+                  ? "page"
+                  : href === "/profile" && pathname === "/contacts"
+                    ? "true"
+                    : undefined
+              }
             >
               <Icon />
               <span>{messages[key].title}</span>

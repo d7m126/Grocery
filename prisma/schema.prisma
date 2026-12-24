@@ -9,11 +9,70 @@ datasource db {
 }
 
 model User {
-  id        String    @id @default(uuid()) @db.Uuid
+  id           String              @id @default(uuid()) @db.Uuid
   // In E.164 form, for example +966512345678.
-  phone     String    @unique
+  phone        String              @unique
+  // Asked for right after the first sign-in; see src/profile/name.ts.
+  name         String?
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  sessions     Session[]
+  sentRequests ContactRequest[]
+  requestLog   ContactRequestLog[]
+  contactsAsA  Contact[]           @relation("contactA")
+  contactsAsB  Contact[]           @relation("contactB")
+  blocks       Block[]             @relation("blocker")
+  blockedBy    Block[]             @relation("blocked")
+}
+
+// A request to become contacts, sent to a phone number that may not have an
+// account yet. The sender sees it as waiting until it is accepted or cancelled.
+model ContactRequest {
+  id        String    @id @default(uuid()) @db.Uuid
+  senderId  String    @db.Uuid
+  sender    User      @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  // The receiver, in E.164 form.
+  phone     String
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
-  sessions  Session[]
+  // Set when the receiver declined or blocked: hidden from them, but not from
+  // the sender, who must not find out.
+  hiddenAt  DateTime? @db.Timestamptz(3)
+
+  @@unique([senderId, phone])
+  @@index([phone])
+}
+
+// One row per request sent, for the daily limit. Cancelling keeps it.
+model ContactRequestLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  senderId  String   @db.Uuid
+  sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  createdAt DateTime @db.Timestamptz(3)
+
+  @@index([senderId, createdAt])
+}
+
+// Two users who are contacts, stored once: the migration also requires
+// userAId < userBId.
+model Contact {
+  userAId   String   @db.Uuid
+  userBId   String   @db.Uuid
+  userA     User     @relation("contactA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB     User     @relation("contactB", fields: [userBId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([userAId, userBId])
+  @@index([userBId])
+}
+
+model Block {
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
 }
 
 // A code sent by SMS. Kept for a day, because the send and guess limits are
