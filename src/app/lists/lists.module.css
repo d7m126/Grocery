@@ -1,0 +1,63 @@
+/* What the list pages add to the styles of the forms and of the contacts page. */
+
+/* A whole list card is a link. */
+.card {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--touch-size);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* A long name without spaces must not widen the page. */
+.title {
+  overflow-wrap: anywhere;
+}
+
+/* The field takes the width; the button keeps to its text. */
+.addRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.addRow input {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.more summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--touch-size);
+  color: var(--color-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  inline-size: 100%;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+/* Announced even when empty, but takes no room then. */
+.status:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+}

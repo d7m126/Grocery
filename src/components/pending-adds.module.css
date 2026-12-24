@@ -1,0 +1,29 @@
+/* Part of the header, so that it is seen wherever the page is scrolled to. It
+   scrolls by itself, to leave room for the page and the tabs. */
+.notice {
+  max-block-size: 40dvh;
+  overflow-y: auto;
+  inline-size: 100%;
+  max-inline-size: var(--column-width);
+  margin-inline: auto;
+  padding: var(--space-2)
+    max(var(--space-4), env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+.entry {
+  padding: var(--space-3);
+}
+
+/* Long names must not push the buttons out of sight. */
+.clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* Keeps focused elements clear of the taller header. */
+html:has(.notice) {
+  scroll-padding-block-start: calc(40dvh + 5rem);
+}

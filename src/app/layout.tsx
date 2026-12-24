@@ -4,6 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/auth/session";
 import { BottomNav } from "@/components/bottom-nav";
 import { LanguageSwitch } from "@/components/language-switch";
+import { FailedAdds, PendingAdds } from "@/components/pending-adds";
 import { LocaleProvider } from "@/i18n/client";
 import { direction } from "@/i18n/locales";
 import { getLocale, getMessages } from "@/i18n/server";
@@ -28,14 +29,15 @@ export const viewport: Viewport = {
 };
 
 // Only decides what to show; pages that need a user call requireUser. An
-// unreachable database must not take down the 404 and error pages.
-async function isSignedIn() {
+// unreachable database must not take down the 404 and error pages: then the
+// result is undefined.
+async function signedInUserId() {
   try {
-    return (await getCurrentUser()) !== null;
+    return (await getCurrentUser())?.id ?? null;
   } catch (error) {
     unstable_rethrow(error);
     console.error("Could not check the session:", error);
-    return false;
+    return undefined;
   }
 }
 
@@ -44,20 +46,23 @@ export default async function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   const locale = await getLocale();
   const messages = await getMessages();
-  const signedIn = await isSignedIn();
+  const userId = await signedInUserId();
 
   return (
     <html lang={locale} dir={direction(locale)}>
       <body>
         <LocaleProvider locale={locale}>
-          <header className={styles.header}>
-            <div className={styles.headerContent}>
-              <span className={styles.appName}>{messages.appName}</span>
-              <LanguageSwitch locale={locale} />
-            </div>
-          </header>
-          <main className={styles.main}>{children}</main>
-          {signedIn && <BottomNav />}
+          <PendingAdds userId={userId}>
+            <header className={styles.header}>
+              <div className={styles.headerContent}>
+                <span className={styles.appName}>{messages.appName}</span>
+                <LanguageSwitch locale={locale} />
+              </div>
+              <FailedAdds />
+            </header>
+            <main className={styles.main}>{children}</main>
+            {userId && <BottomNav />}
+          </PendingAdds>
         </LocaleProvider>
       </body>
     </html>

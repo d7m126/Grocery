@@ -1,7 +1,11 @@
 import { randomInt } from "node:crypto";
 
+// Saudi mobile prefixes under which any 7 digits make a valid number.
+const MOBILE_PREFIXES = ["50", "53", "54", "55", "56", "58", "59"];
+
 /** A made-up but valid Saudi mobile number, so that tests do not share rows. */
-export const randomPhone = () => `+96650${String(randomInt(10_000_000)).padStart(7, "0")}`;
+export const randomPhone = () =>
+  `+966${MOBILE_PREFIXES[randomInt(MOBILE_PREFIXES.length)]}${String(randomInt(10_000_000)).padStart(7, "0")}`;
 
 /** Stands in for the cookies and headers of one request. */
 export function fakeRequest() {

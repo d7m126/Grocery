@@ -7,8 +7,12 @@ export type Locale = "en" | "ar";
 // The same value as in playwright.config.ts.
 const AUTH_SECRET = "test-only-secret-not-for-real-use-0123456789";
 
+// Saudi mobile prefixes under which any 7 digits make a valid number.
+const MOBILE_PREFIXES = ["50", "53", "54", "55", "56", "58", "59"];
+
 /** A made-up but valid Saudi mobile number, so that tests do not share rows. */
-export const randomPhone = () => `+96650${String(randomInt(10_000_000)).padStart(7, "0")}`;
+export const randomPhone = () =>
+  `+966${MOBILE_PREFIXES[randomInt(MOBILE_PREFIXES.length)]}${String(randomInt(10_000_000)).padStart(7, "0")}`;
 
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -25,10 +29,18 @@ export async function query<Row extends QueryResultRow>(sql: string, values: unk
 
 /** A new user with a session, written straight to the database. */
 export async function createSession(name: string | null = "Test User") {
-  const phone = randomPhone();
   const userId = randomUUID();
   const token = randomBytes(32).toString("base64url");
-  await query('INSERT INTO "User" (id, phone, name) VALUES ($1, $2, $3)', [userId, phone, name]);
+  // The test database is kept between runs, so a number can be taken already.
+  let phone: string;
+  let inserted: unknown[];
+  do {
+    phone = randomPhone();
+    inserted = await query(
+      'INSERT INTO "User" (id, phone, name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id',
+      [userId, phone, name],
+    );
+  } while (inserted.length === 0);
   await query(
     `INSERT INTO "Session" ("tokenHash", "userId", "expiresAt")
      VALUES ($1, $2, now() + interval '30 days')`,

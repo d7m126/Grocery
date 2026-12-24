@@ -22,6 +22,7 @@ model User {
   contactsAsB  Contact[]           @relation("contactB")
   blocks       Block[]             @relation("blocker")
   blockedBy    Block[]             @relation("blocked")
+  lists        GroceryList[]
 }
 
 // A request to become contacts, sent to a phone number that may not have an
@@ -107,4 +108,45 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+model GroceryList {
+  id        String     @id @default(uuid()) @db.Uuid
+  ownerId   String     @db.Uuid
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  // Set on every change to the list or its items.
+  updatedAt DateTime   @default(now()) @db.Timestamptz(3)
+  items     ListItem[]
+
+  @@index([ownerId, updatedAt])
+}
+
+// The labels are in src/i18n/messages.
+enum Unit {
+  piece
+  kg
+  g
+  litre
+  ml
+  pack
+  box
+  bottle
+  can
+  bag
+  dozen
+}
+
+model ListItem {
+  id        String      @id @default(uuid()) @db.Uuid
+  listId    String      @db.Uuid
+  list      GroceryList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  name      String
+  quantity  Decimal?    @db.Decimal(9, 3)
+  unit      Unit?
+  note      String?
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@index([listId, createdAt])
 }

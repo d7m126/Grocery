@@ -32,11 +32,12 @@ export function BottomNav() {
             <Link
               href={href}
               className={styles.tab}
-              // Contacts is a page inside Profile.
+              // A list is a page inside Lists, and Contacts one inside Profile.
               aria-current={
                 pathname === href
                   ? "page"
-                  : href === "/profile" && pathname === "/contacts"
+                  : (href === "/" && pathname.startsWith("/lists/")) ||
+                      (href === "/profile" && pathname === "/contacts")
                     ? "true"
                     : undefined
               }

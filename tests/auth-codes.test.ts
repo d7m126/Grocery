@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
@@ -323,12 +324,17 @@ describe("sending codes", () => {
     expect(await ask(randomPhone(), ip)).toMatchObject({ ok: false, error: "tooManyCodes" });
   });
 
+  // For the tests of the limit for everyone, which count the rows of earlier runs
+  // too: with a moving clock, one of those can leave the hour after being counted.
+  const stopClock = () => vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+
   const lastHour = () =>
     getPrisma().signInCode.count({
       where: { createdAt: { gt: new Date(Date.now() - 3_600_000) } },
     });
 
   it("limits everyone together, also for parallel requests", async () => {
+    stopClock();
     vi.stubEnv("SMS_LIMIT_GLOBAL_PER_HOUR", String((await lastHour()) + 3));
 
     const results = await Promise.all(Array.from({ length: 10 }, () => ask(randomPhone())));
@@ -338,6 +344,7 @@ describe("sending codes", () => {
   });
 
   it("limits everyone to 100 codes an hour by default", async () => {
+    stopClock();
     vi.stubEnv("SMS_LIMIT_GLOBAL_PER_HOUR", undefined);
     const missing = 100 - (await lastHour());
     const marker = randomPhone();
