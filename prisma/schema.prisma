@@ -1,0 +1,9 @@
+// Database models. There are none yet: later tasks add them here.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
