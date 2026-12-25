@@ -26,7 +26,7 @@ beforeEach(() => {
   log = vi.spyOn(console, "log").mockImplementation(() => {});
   errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
   warnLog = vi.spyOn(console, "warn").mockImplementation(() => {});
-  // Rows left by earlier runs must not use up the limit for everyone.
+  // The codes of the other tests must not use up the limit for everyone.
   vi.stubEnv("SMS_LIMIT_GLOBAL_PER_HOUR", "1000000");
 });
 
@@ -324,18 +324,17 @@ describe("sending codes", () => {
     expect(await ask(randomPhone(), ip)).toMatchObject({ ok: false, error: "tooManyCodes" });
   });
 
-  // For the tests of the limit for everyone, which count the rows of earlier runs
-  // too: with a moving clock, one of those can leave the hour after being counted.
-  const stopClock = () => vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
-
-  const lastHour = () =>
-    getPrisma().signInCode.count({
-      where: { createdAt: { gt: new Date(Date.now() - 3_600_000) } },
-    });
+  // For the tests of the limit for everyone, which counts the codes of the other
+  // tests too. All codes are written by this file, so it can start from none. The
+  // clock is stopped so that the hour does not move during a test.
+  const noCodesYet = async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    await getPrisma().signInCode.deleteMany();
+  };
 
   it("limits everyone together, also for parallel requests", async () => {
-    stopClock();
-    vi.stubEnv("SMS_LIMIT_GLOBAL_PER_HOUR", String((await lastHour()) + 3));
+    await noCodesYet();
+    vi.stubEnv("SMS_LIMIT_GLOBAL_PER_HOUR", "3");
 
     const results = await Promise.all(Array.from({ length: 10 }, () => ask(randomPhone())));
 
@@ -344,25 +343,21 @@ describe("sending codes", () => {
   });
 
   it("limits everyone to 100 codes an hour by default", async () => {
-    stopClock();
+    await noCodesYet();
     vi.stubEnv("SMS_LIMIT_GLOBAL_PER_HOUR", undefined);
-    const missing = 100 - (await lastHour());
-    const marker = randomPhone();
-    const now = Date.now();
+    const now = new Date();
     await getPrisma().signInCode.createMany({
-      data: Array.from({ length: Math.max(0, missing - 1) }, () => ({
-        phone: marker,
+      data: Array.from({ length: 99 }, () => ({
+        phone: randomPhone(),
         codeHash: "00",
-        createdAt: new Date(now),
-        expiresAt: new Date(now),
+        createdAt: now,
+        expiresAt: now,
       })),
     });
-    try {
-      if (missing > 0) await send(randomPhone());
-      expect(await ask(randomPhone())).toMatchObject({ ok: false, error: "tooManyCodes" });
-    } finally {
-      await getPrisma().signInCode.deleteMany({ where: { phone: marker } });
-    }
+
+    await send(randomPhone()); // The 100th.
+    expect(await ask(randomPhone())).toMatchObject({ ok: false, error: "tooManyCodes" });
+    expect(await getPrisma().signInCode.count()).toBe(100);
   });
 
   it("removes day-old codes and expired sessions", async () => {

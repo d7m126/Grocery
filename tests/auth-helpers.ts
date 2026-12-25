@@ -1,11 +1,15 @@
-import { randomInt } from "node:crypto";
+let phones = 0;
 
-// Saudi mobile prefixes under which any 7 digits make a valid number.
-const MOBILE_PREFIXES = ["50", "53", "54", "55", "56", "58", "59"];
-
-/** A made-up but valid Saudi mobile number, so that tests do not share rows. */
-export const randomPhone = () =>
-  `+966${MOBILE_PREFIXES[randomInt(MOBILE_PREFIXES.length)]}${String(randomInt(10_000_000)).padStart(7, "0")}`;
+/**
+ * A valid Saudi mobile number that no other call of this run returns: the worker
+ * and a count within it. The database is emptied before each run.
+ */
+export const randomPhone = () => {
+  const worker = Number(process.env.VITEST_WORKER_ID ?? 0);
+  phones += 1;
+  if (worker > 999 || phones > 9999) throw new Error("Out of test phone numbers");
+  return `+96650${String(worker * 10_000 + phones).padStart(7, "0")}`;
+};
 
 /** Stands in for the cookies and headers of one request. */
 export function fakeRequest() {

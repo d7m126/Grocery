@@ -3,8 +3,8 @@
 A mobile web app for sending grocery lists to your contacts and sharing lists
 with your household. So far it has the basic layout in English and Arabic and a
 database connection, you can sign in with your phone number, set your name,
-manage your contacts, make grocery lists and send them to your contacts. The
-other features come later.
+manage your contacts, make grocery lists, send them to your contacts and shop
+from the ones you get. The other features come later.
 
 Built with Next.js, React, TypeScript, Prisma and PostgreSQL.
 
@@ -148,6 +148,18 @@ a contact, by removing or blocking, withdraws the waiting lists between the two;
 accepted ones stay with the recipient only. The code is in `src/sending/`; call
 `withdrawBetween()` wherever a contact ends.
 
+## Shopping
+
+The recipient of an accepted list marks each item as bought or unavailable and
+finishes the list, which can be reopened. The sender sees the marks and the
+progress. Open pages of received and sent lists ask `/api/shopping` for changes
+every 5 seconds while they are visible. A tap is sent to the same address, not
+as a server action, so that a slow connection does not hold up other taps; marks
+that fail are kept in the open page until they are sent again or discarded.
+Those refused because the list was finished or is gone are listed until they are
+dismissed or the page is reloaded.
+The server code is in `src/sending/shopping.ts`.
+
 ## Languages and texts
 
 The app is in English and Arabic (shown right to left). On a first visit it uses
@@ -182,6 +194,8 @@ In CSS, use logical properties such as `margin-inline-start` instead of
 
 The database must be running. Tests use `TEST_DATABASE_URL`, not your
 development database, and apply the database changes to it themselves.
+`npm test` and `npm run test:e2e` both empty the test database before each run,
+so never keep data in it, and never run the two at the same time.
 
 ```sh
 npm test

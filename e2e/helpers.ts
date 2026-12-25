@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { Client, type QueryResultRow } from "pg";
 
@@ -7,12 +7,18 @@ export type Locale = "en" | "ar";
 // The same value as in playwright.config.ts.
 const AUTH_SECRET = "test-only-secret-not-for-real-use-0123456789";
 
-// Saudi mobile prefixes under which any 7 digits make a valid number.
-const MOBILE_PREFIXES = ["50", "53", "54", "55", "56", "58", "59"];
+let phones = 0;
 
-/** A made-up but valid Saudi mobile number, so that tests do not share rows. */
-export const randomPhone = () =>
-  `+966${MOBILE_PREFIXES[randomInt(MOBILE_PREFIXES.length)]}${String(randomInt(10_000_000)).padStart(7, "0")}`;
+/**
+ * A valid Saudi mobile number that no other call of this run returns: the worker
+ * and a count within it. The database is emptied before each run.
+ */
+export const randomPhone = () => {
+  const worker = Number(process.env.TEST_WORKER_INDEX ?? 0);
+  phones += 1;
+  if (worker > 999 || phones > 9999) throw new Error("Out of test phone numbers");
+  return `+96650${String(worker * 10_000 + phones).padStart(7, "0")}`;
+};
 
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -31,16 +37,8 @@ export async function query<Row extends QueryResultRow>(sql: string, values: unk
 export async function createSession(name: string | null = "Test User") {
   const userId = randomUUID();
   const token = randomBytes(32).toString("base64url");
-  // The test database is kept between runs, so a number can be taken already.
-  let phone: string;
-  let inserted: unknown[];
-  do {
-    phone = randomPhone();
-    inserted = await query(
-      'INSERT INTO "User" (id, phone, name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id',
-      [userId, phone, name],
-    );
-  } while (inserted.length === 0);
+  const phone = randomPhone();
+  await query('INSERT INTO "User" (id, phone, name) VALUES ($1, $2, $3)', [userId, phone, name]);
   await query(
     `INSERT INTO "Session" ("tokenHash", "userId", "expiresAt")
      VALUES ($1, $2, now() + interval '30 days')`,

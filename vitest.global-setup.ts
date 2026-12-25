@@ -1,7 +1,9 @@
 import { execSync } from "node:child_process";
 
-// Brings the test database up to date before the tests run.
-export default function setup() {
+import { emptyTestDatabase } from "./tests/reset-test-database";
+
+// Brings the test database up to date and empties it before the tests run.
+export default async function setup() {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) return;
 
@@ -9,4 +11,5 @@ export default function setup() {
     stdio: "inherit",
     env: { ...process.env, DATABASE_URL: url },
   });
+  await emptyTestDatabase();
 }

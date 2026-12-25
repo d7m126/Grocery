@@ -160,6 +160,11 @@ enum SentStatus {
   declined
 }
 
+enum ItemMark {
+  bought
+  unavailable
+}
+
 // A copy of a list as it was when it was sent, one per recipient. Both read the
 // same row. It is deleted when neither of them can see it any more.
 model SentList {
@@ -175,6 +180,11 @@ model SentList {
   // recipient's.
   senderRemovedAt    DateTime?  @db.Timestamptz(3)
   recipientRemovedAt DateTime?  @db.Timestamptz(3)
+  // Set while the recipient has finished shopping it: the marks are then fixed.
+  finishedAt         DateTime?  @db.Timestamptz(3)
+  // Goes up with every answer, mark, finish and reopening, so that an open page
+  // can tell what is newer than what it shows.
+  version            Int        @default(0)
   items              SentItem[]
 
   @@index([senderId, createdAt])
@@ -192,6 +202,12 @@ model SentItem {
   quantity   Decimal? @db.Decimal(9, 3)
   unit       Unit?
   note       String?
+  // What the recipient found in the shop. Null: not marked.
+  mark       ItemMark?
+  // Which open page set the mark, and the number of the tap there, so that an
+  // older tap that arrives late does not undo a newer one.
+  markClient String?   @db.Uuid
+  markSeq    Int?
 
   @@unique([sentListId, position])
 }

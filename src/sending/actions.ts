@@ -15,7 +15,8 @@ import {
   removeSent,
   sendList,
 } from "./sent";
-import type { SendState, SentState } from "./state";
+import { finishList, markItem, reopenList } from "./shopping";
+import type { SendState, SentState, ShopState } from "./state";
 
 const text = (formData: FormData, name: string) => {
   const value = formData.get(name);
@@ -88,4 +89,44 @@ export async function sentAction(_previous: SentState, formData: FormData): Prom
   revalidatePath(overview);
   revalidatePath(`${side}/${id}`);
   return result === "accepted" ? { ...state, done: result } : { ...state, error: result };
+}
+
+/**
+ * Finishing and reopening, and marking when the page has no JavaScript. The
+ * previous state is not trusted.
+ */
+export async function shopAction(_previous: ShopState, formData: FormData): Promise<ShopState> {
+  const id = text(formData, "id");
+  const intent = text(formData, "intent");
+  const path = isId(id) ? `/inbox/list/${id}` : "/inbox";
+  const user = await requireUser(path);
+  const state: ShopState = { id: Date.now() };
+
+  let result;
+  try {
+    if (intent === "finish") {
+      result = await finishList(user.id, id, Number(text(formData, "unmarked")) || 0);
+    } else if (intent === "reopen") {
+      result = await reopenList(user.id, id);
+    } else {
+      const mark = text(formData, "mark");
+      if (intent !== "mark" || (mark !== "" && mark !== "bought" && mark !== "unavailable")) {
+        return { ...state, error: "unavailable" };
+      }
+      const marked = await markItem(user.id, id, text(formData, "itemId"), mark || null);
+      if (marked === "gone") result = marked;
+      else result = "version" in marked ? ("marked" as const) : ("finished" as const);
+    }
+  } catch (error) {
+    console.error("Shopping a list failed:", error);
+    return { ...state, error: "unavailable" };
+  }
+
+  revalidatePath("/inbox");
+  if (result === "gone") redirect("/inbox?note=gone");
+  revalidatePath(path);
+  if (result === "unmarked") return { ...state, error: result };
+  // "finished" answers both finishing and a mark that came too late.
+  if (result === "finished" && intent === "mark") return { ...state, error: "refused" };
+  return result === "marked" ? state : { ...state, done: result };
 }

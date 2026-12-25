@@ -1,0 +1,112 @@
+"use client";
+
+// Keeps an open page current by asking again every few seconds.
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+import { usePendingAdds } from "./pending-adds";
+import { usePendingMarks } from "./pending-marks";
+
+const EVERY_MS = 5_000;
+
+/**
+ * Asks for `url` now, then every few seconds while the page is visible and
+ * online, and at once on return. Failures are left to the next time. When the
+ * session has run out it stops and loads the page again, which asks to sign in;
+ * not before nothing is unsaved. It asks once more on each return, in case the
+ * user has signed in again elsewhere, and goes on if so.
+ */
+export function usePoll<Answer>(url: string, onAnswer: (answer: Answer) => void) {
+  const latest = useRef(onAnswer);
+  useEffect(() => {
+    latest.current = onAnswer;
+  });
+
+  const router = useRouter();
+  const unsaved = useUnsaved();
+  const { resume } = usePendingMarks();
+  const [signedOut, setSignedOut] = useState(false);
+  const reloaded = useRef(false);
+  useEffect(() => {
+    if (!signedOut || unsaved || reloaded.current) return;
+    reloaded.current = true;
+    router.refresh();
+  }, [signedOut, unsaved, router]);
+
+  useEffect(() => {
+    // Not AbortSignal.any or .timeout, which older Safari does not have.
+    let request: AbortController | undefined;
+    let timer: number | undefined;
+    let busy = false;
+    let stopped = false;
+
+    const ask = async () => {
+      window.clearTimeout(timer);
+      // Hidden and offline pages wait for the events below.
+      if (stopped || busy || document.visibilityState === "hidden" || !navigator.onLine) return;
+      busy = true;
+      let refused = false;
+      const controller = (request = new AbortController());
+      const giveUp = window.setTimeout(() => controller.abort(), EVERY_MS * 2);
+      try {
+        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+        if (response.status === 401) {
+          refused = true;
+          setSignedOut(true);
+        }
+        if (response.ok) {
+          setSignedOut(false);
+          reloaded.current = false;
+          resume();
+          latest.current(await response.json());
+        }
+      } catch {
+        // Try again later.
+      }
+      window.clearTimeout(giveUp);
+      busy = false;
+      // Signed out, only the events below ask again.
+      if (!stopped && !refused) timer = window.setTimeout(ask, EVERY_MS);
+    };
+
+    ask();
+    document.addEventListener("visibilitychange", ask);
+    window.addEventListener("online", ask);
+    return () => {
+      stopped = true;
+      request?.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", ask);
+      window.removeEventListener("online", ask);
+    };
+  }, [url, resume]);
+}
+
+/** Whether anything is not saved yet. */
+function useUnsaved() {
+  const adds = usePendingAdds();
+  const marks = usePendingMarks();
+  return marks.unsaved || adds.pending > 0 || adds.failed.length > 0;
+}
+
+/**
+ * Loads the page's data again, which keeps focus, scroll and what is open or
+ * typed. Not while something is unsaved: if the connection drops meanwhile, the
+ * browser may load the whole page and lose it.
+ */
+export function useSafeRefresh() {
+  const router = useRouter();
+  const unsaved = useUnsaved();
+  return () => {
+    if (!unsaved) router.refresh();
+  };
+}
+
+/** For the received and sent views; `stamp` is what the page was made from. */
+export function LiveView({ view, stamp }: Readonly<{ view: "inbox" | "sent"; stamp: string }>) {
+  const refresh = useSafeRefresh();
+  usePoll<{ stamp: string }>(`/api/shopping?view=${view}`, (answer) => {
+    if (answer.stamp !== stamp) refresh();
+  });
+  return null;
+}

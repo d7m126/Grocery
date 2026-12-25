@@ -1,10 +1,9 @@
 "use client";
 
-import { unstable_rethrow, usePathname, useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import {
   createContext,
   useContext,
-  useEffect,
   useMemo,
   useState,
   type MouseEvent,
@@ -18,6 +17,7 @@ import { emptyItem } from "@/lists/item";
 import type { ListState } from "@/lists/state";
 
 import own from "./pending-adds.module.css";
+import { useLeaveWarning, useOwner } from "./unsaved";
 
 // Items being added are kept here, above the pages, so that one that fails is
 // still reported after the user has gone to another page. Only in memory.
@@ -71,20 +71,11 @@ async function sendItem(data: FormData): Promise<Answer | undefined> {
 
 function useStore(userId: string | null | undefined) {
   const router = useRouter();
-  const pathname = usePathname();
   const [store, setStore] = useState<Store>({ owner: userId, pending: [], failed: [] });
   // The list whose page is shown: it lists its own failed items.
   const [shown, setShown] = useState<string>();
 
-  // Everything is forgotten on signing out, and when someone else is signed in.
-  // The layout is not rendered again on every navigation, so a session that ran
-  // out shows only by the page. Undefined: who is signed in could not be checked.
-  const owner =
-    pathname === "/sign-in" || pathname === "/welcome"
-      ? null
-      : userId === undefined
-        ? store.owner
-        : userId;
+  const owner = useOwner(userId, store.owner);
   if (owner !== store.owner) {
     // Learning who it is, after a check that failed, is not a change of user.
     const same = store.owner === undefined && owner;
@@ -161,14 +152,7 @@ export function PendingAdds({
 }: Readonly<{ userId: string | null | undefined; children: React.ReactNode }>) {
   const store = useStore(userId);
 
-  // Reloading or closing would lose what is not saved.
-  const unsaved = store.pending > 0 || store.failed.length > 0;
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+  useLeaveWarning(store.pending > 0 || store.failed.length > 0);
 
   return <Context value={store}>{children}</Context>;
 }

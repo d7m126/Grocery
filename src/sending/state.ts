@@ -19,3 +19,10 @@ export type SentState = {
   done?: "accepted";
   error?: SendingError;
 };
+
+/** What a list being shopped says after finishing, reopening or marking. */
+export type ShopState = {
+  id: number;
+  done?: "finished" | "reopened";
+  error?: "unmarked" | "refused" | "unavailable" | "reload";
+};

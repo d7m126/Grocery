@@ -137,7 +137,7 @@ export async function sendList(
 }
 
 /** What is in the recipient's inbox. */
-const inInbox = (userId: string) =>
+export const inInbox = (userId: string) =>
   ({
     recipientId: userId,
     recipientRemovedAt: null,
@@ -145,10 +145,32 @@ const inInbox = (userId: string) =>
   }) satisfies Prisma.SentListWhereInput;
 
 /** What is in the sender's sent view. */
-const inSent = (userId: string) =>
+export const inSent = (userId: string) =>
   ({ senderId: userId, senderRemovedAt: null }) satisfies Prisma.SentListWhereInput;
 
-/** Waiting lists first, then the newest first. */
+/** Changes whenever the lists of a view, or what they show about them, do. */
+export async function viewStamp(userId: string, side: "inbox" | "sent") {
+  const rows = await getPrisma().sentList.findMany({
+    where: side === "inbox" ? inInbox(userId) : inSent(userId),
+    orderBy: { id: "asc" },
+    select: { id: true, status: true, version: true },
+  });
+  return createHash("sha256").update(JSON.stringify(rows)).digest("base64url");
+}
+
+/** What a card shows of the shopping, read with the list. */
+const shopping = {
+  finishedAt: true,
+  items: { where: { mark: { not: null } }, select: { mark: true } },
+} satisfies Prisma.SentListSelect;
+
+const progress = (finishedAt: Date | null, marked: { mark: string | null }[]) => ({
+  finished: finishedAt !== null,
+  done: marked.length,
+  unavailable: marked.filter((item) => item.mark === "unavailable").length,
+});
+
+/** Waiting lists first, then those to shop, then finished ones; the newest first. */
 export async function listInbox(userId: string) {
   const rows = await getPrisma().sentList.findMany({
     where: inInbox(userId),
@@ -161,13 +183,17 @@ export async function listInbox(userId: string) {
       createdAt: true,
       sender: { select: { name: true } },
       _count: { select: { items: true } },
+      ...shopping,
     },
   });
-  return rows.map(({ sender, _count, ...row }) => ({
-    ...row,
-    person: sender.name ?? "",
-    itemCount: _count.items,
-  }));
+  return rows
+    .map(({ sender, _count, finishedAt, items, ...row }) => ({
+      ...row,
+      person: sender.name ?? "",
+      itemCount: _count.items,
+      ...progress(finishedAt, items),
+    }))
+    .sort((a, b) => Number(a.finished) - Number(b.finished));
 }
 
 /** Newest first. */
@@ -181,9 +207,16 @@ export async function listSent(userId: string) {
       status: true,
       createdAt: true,
       recipient: { select: { name: true } },
+      _count: { select: { items: true } },
+      ...shopping,
     },
   });
-  return rows.map(({ recipient, ...row }) => ({ ...row, person: recipient.name ?? "" }));
+  return rows.map(({ recipient, _count, finishedAt, items, ...row }) => ({
+    ...row,
+    person: recipient.name ?? "",
+    total: _count.items,
+    ...progress(finishedAt, items),
+  }));
 }
 
 const details = {
@@ -191,11 +224,13 @@ const details = {
   name: true,
   status: true,
   createdAt: true,
+  finishedAt: true,
+  version: true,
   sender: { select: { name: true } },
   recipient: { select: { name: true } },
   items: {
     orderBy: { position: "asc" },
-    select: { id: true, name: true, quantity: true, unit: true, note: true },
+    select: { id: true, name: true, quantity: true, unit: true, note: true, mark: true },
   },
 } satisfies Prisma.SentListSelect;
 
@@ -207,9 +242,10 @@ export async function getSentList(userId: string, id: string, side: "inbox" | "s
     select: details,
   });
   if (!row) return null;
-  const { sender, recipient, items, ...list } = row;
+  const { sender, recipient, items, finishedAt, ...list } = row;
   return {
     ...list,
+    finished: finishedAt !== null,
     person: (side === "inbox" ? sender : recipient).name ?? "",
     items: items.map((item) => ({ ...item, quantity: item.quantity?.toString() ?? null })),
   };
@@ -222,7 +258,7 @@ export async function acceptList(userId: string, id: string): Promise<"accepted"
   if (!isId(id)) return "gone";
   await getPrisma().sentList.updateMany({
     where: { id, recipientId: userId, status: "waiting" },
-    data: { status: "accepted" },
+    data: { status: "accepted", version: { increment: 1 } },
   });
   // Also the answer to accepting twice.
   const row = await getPrisma().sentList.findFirst({
@@ -239,7 +275,7 @@ export async function declineList(
   if (!isId(id)) return "gone";
   await getPrisma().sentList.updateMany({
     where: { id, recipientId: userId, status: "waiting" },
-    data: { status: "declined" },
+    data: { status: "declined", version: { increment: 1 } },
   });
   const row = await getPrisma().sentList.findFirst({
     where: { id, recipientId: userId, recipientRemovedAt: null },

@@ -15,6 +15,7 @@ const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: "./e2e/global-setup.ts",
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",
   use: {
@@ -32,7 +33,7 @@ export default defineConfig({
       PORT: String(port),
       AUTH_SECRET: "test-only-secret-not-for-real-use-0123456789",
       SMS_PROVIDER: "console",
-      // Repeated runs share one test database.
+      // Every test signs in from the same address.
       SMS_LIMIT_PER_IP_PER_HOUR: "10000",
       SMS_LIMIT_GLOBAL_PER_HOUR: "10000",
     },

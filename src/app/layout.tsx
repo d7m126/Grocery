@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/auth/session";
 import { BottomNav } from "@/components/bottom-nav";
 import { LanguageSwitch } from "@/components/language-switch";
 import { FailedAdds, PendingAdds } from "@/components/pending-adds";
+import { FailedMarks, PendingMarks } from "@/components/pending-marks";
 import { LocaleProvider } from "@/i18n/client";
 import { direction } from "@/i18n/locales";
 import { getLocale, getMessages } from "@/i18n/server";
@@ -53,15 +54,18 @@ export default async function RootLayout({
       <body>
         <LocaleProvider locale={locale}>
           <PendingAdds userId={userId}>
-            <header className={styles.header}>
-              <div className={styles.headerContent}>
-                <span className={styles.appName}>{messages.appName}</span>
-                <LanguageSwitch locale={locale} />
-              </div>
-              <FailedAdds />
-            </header>
-            <main className={styles.main}>{children}</main>
-            {userId && <BottomNav />}
+            <PendingMarks userId={userId}>
+              <header className={styles.header}>
+                <div className={styles.headerContent}>
+                  <span className={styles.appName}>{messages.appName}</span>
+                  <LanguageSwitch locale={locale} />
+                </div>
+                <FailedAdds />
+                <FailedMarks />
+              </header>
+              <main className={styles.main}>{children}</main>
+              {userId && <BottomNav />}
+            </PendingMarks>
           </PendingAdds>
         </LocaleProvider>
       </body>

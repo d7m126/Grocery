@@ -1,0 +1,169 @@
+/* Items with marks. A mark changes colours, borders and symbols, never sizes, so
+   that nothing moves while tapping. */
+
+.progress {
+  margin-block: 0 var(--space-3);
+  font-weight: 600;
+}
+
+/* With large text or zoom, the second button goes below the name. */
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.readOnly {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.main {
+  display: flex;
+  flex: 1 1 11rem;
+  min-inline-size: 0;
+}
+
+.tick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  min-block-size: 4rem;
+  padding: var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: start;
+  cursor: pointer;
+  /* Quick taps must not zoom the page. */
+  touch-action: manipulation;
+}
+
+/* Inside the border of the row, which would hide an outline around it. */
+.tick:focus-visible,
+.side button:focus-visible {
+  outline-offset: -5px;
+}
+
+.box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 2px solid var(--color-muted);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.state {
+  font-weight: 600;
+}
+
+/* Texts on top of each other, in the room of the largest. */
+.stack {
+  display: grid;
+}
+
+.stack > * {
+  grid-area: 1 / 1;
+}
+
+.room::after {
+  content: attr(data-text);
+  visibility: hidden;
+  /* The widest that the text on top can be. */
+  font-weight: 600;
+}
+
+.side {
+  display: flex;
+  flex: none;
+  inline-size: 6rem;
+}
+
+.side button {
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--space-2);
+  border: 0;
+  border-inline-start: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  overflow-wrap: anywhere;
+}
+
+.side button[aria-pressed="true"] {
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+.bought {
+  border-color: var(--color-primary);
+}
+
+.bought .box {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-surface);
+}
+
+.bought .name {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+
+.unavailable {
+  border-style: dashed;
+  border-color: var(--color-text);
+}
+
+.unavailable .box {
+  border-color: var(--color-text);
+}
+
+.failed {
+  border-style: solid;
+  border-color: var(--color-error);
+}
+
+.failed .box {
+  border-color: var(--color-error);
+  background: var(--color-surface);
+  color: var(--color-error);
+}
+
+.side button:not([aria-pressed]) {
+  color: var(--color-error);
+}
+
+/* For screen readers only. */
+.hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
