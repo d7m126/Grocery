@@ -3,7 +3,8 @@
 A mobile web app for sending grocery lists to your contacts and sharing lists
 with your household. So far it has the basic layout in English and Arabic and a
 database connection, you can sign in with your phone number, set your name,
-manage your contacts and make grocery lists. The other features come later.
+manage your contacts, make grocery lists and send them to your contacts. The
+other features come later.
 
 Built with Next.js, React, TypeScript, Prisma and PostgreSQL.
 
@@ -135,6 +136,17 @@ contacts uses `listContacts()` and `areContacts()` from
 A user can have 100 lists with 200 items each. Every function in
 `src/lists/lists.ts` checks that the list belongs to the user, and changes go
 through its lock so that the limits hold.
+
+## Sending lists
+
+From a list, its owner sends a copy of it to contacts. Later changes to the list
+do not change the copy. Recipients find it in their Inbox and accept or decline
+it; senders follow it under Inbox, Sent.
+
+A user can send 50 copies in 24 hours and have 10 waiting for one person. Ending
+a contact, by removing or blocking, withdraws the waiting lists between the two;
+accepted ones stay with the recipient only. The code is in `src/sending/`; call
+`withdrawBetween()` wherever a contact ends.
 
 ## Languages and texts
 

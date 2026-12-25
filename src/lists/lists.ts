@@ -13,6 +13,10 @@ export const MAX_ITEMS = 200;
 
 type Tx = Prisma.TransactionClient;
 
+/** Holds off every other change to this user's lists until the transaction ends. */
+export const lockLists = (tx: Tx, userId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(4, hashtext(${userId}))`;
+
 /**
  * Runs `work` while no other change to this user's lists can run, so that
  * checks and limits hold under parallel requests. Everything that changes
@@ -21,7 +25,7 @@ type Tx = Prisma.TransactionClient;
 function locked<T>(userId: string, work: (tx: Tx) => Promise<T>): Promise<T> {
   return getPrisma().$transaction(
     async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(4, hashtext(${userId}))`;
+      await lockLists(tx, userId);
       return work(tx);
     },
     // Requests queue for the lock, so allow more than the default 2 seconds.
@@ -80,7 +84,7 @@ export async function getList(userId: string, listId: string) {
  * The ID of the row that a form key makes. A key is only ever looked up within
  * `scope`, so sending someone else's ID as a key shows nothing about it.
  */
-const keyedId = (key: string, ...scope: string[]) =>
+export const keyedId = (key: string, ...scope: string[]) =>
   isId(key)
     ? asUuid(createHash("sha256").update([...scope, key].join("/")).digest("hex"))
     : null;

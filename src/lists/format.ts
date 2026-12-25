@@ -33,3 +33,13 @@ export function formatAmount(
   if (!unit) return formatNumber(locale, Number(quantity));
   return formatCount(locale, Number(quantity), units[unit]);
 }
+
+// The Gregorian calendar: "ar-SA" alone would give Hijri dates.
+const dateLocales = { en: "en-GB", ar: "ar-SA-u-ca-gregory" } as const;
+
+/** Such as "24 Dec 2026", as the date is in Saudi Arabia. */
+export const formatDate = (locale: Locale, date: Date) =>
+  new Intl.DateTimeFormat(dateLocales[locale], {
+    dateStyle: "medium",
+    timeZone: "Asia/Riyadh",
+  }).format(date);

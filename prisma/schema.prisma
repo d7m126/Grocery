@@ -23,6 +23,9 @@ model User {
   blocks       Block[]             @relation("blocker")
   blockedBy    Block[]             @relation("blocked")
   lists        GroceryList[]
+  listsSent    SentList[]          @relation("sender")
+  listsGot     SentList[]          @relation("recipient")
+  sendLog      SendLog[]
 }
 
 // A request to become contacts, sent to a phone number that may not have an
@@ -149,4 +152,57 @@ model ListItem {
   createdAt DateTime    @default(now()) @db.Timestamptz(3)
 
   @@index([listId, createdAt])
+}
+
+enum SentStatus {
+  waiting
+  accepted
+  declined
+}
+
+// A copy of a list as it was when it was sent, one per recipient. Both read the
+// same row. It is deleted when neither of them can see it any more.
+model SentList {
+  id                 String     @id @default(uuid()) @db.Uuid
+  senderId           String     @db.Uuid
+  sender             User       @relation("sender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipientId        String     @db.Uuid
+  recipient          User       @relation("recipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  name               String
+  status             SentStatus @default(waiting)
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  // Set when it left that person's view. A declined list has also left the
+  // recipient's.
+  senderRemovedAt    DateTime?  @db.Timestamptz(3)
+  recipientRemovedAt DateTime?  @db.Timestamptz(3)
+  items              SentItem[]
+
+  @@index([senderId, createdAt])
+  @@index([recipientId, status, createdAt])
+  @@index([senderId, recipientId, status])
+}
+
+model SentItem {
+  id         String   @id @default(uuid()) @db.Uuid
+  sentListId String   @db.Uuid
+  sentList   SentList @relation(fields: [sentListId], references: [id], onDelete: Cascade)
+  // The order on the list.
+  position   Int
+  name       String
+  quantity   Decimal? @db.Decimal(9, 3)
+  unit       Unit?
+  note       String?
+
+  @@unique([sentListId, position])
+}
+
+// One row per copy sent, for the daily limit and so that one form sent twice
+// sends once. Cancelling keeps it.
+model SendLog {
+  id        String   @id @db.Uuid
+  senderId  String   @db.Uuid
+  sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  createdAt DateTime @db.Timestamptz(3)
+
+  @@index([senderId, createdAt])
 }

@@ -1,0 +1,50 @@
+import { randomUUID } from "node:crypto";
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import styles from "@/app/lists/lists.module.css";
+import NotFound from "@/app/not-found";
+import form from "@/app/sign-in/sign-in-form.module.css";
+import { formatPhone } from "@/auth/phone";
+import { requireUser } from "@/auth/session";
+import { listContacts } from "@/contacts/contacts";
+import { getLocale, getMessages } from "@/i18n/server";
+import { formatCount } from "@/lists/format";
+import { getList, isId } from "@/lists/lists";
+
+import { SendForm } from "./send-form";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getMessages()).sending.title };
+}
+
+export default async function SendPage({ params }: Readonly<{ params: Promise<{ id: string }> }>) {
+  const { id } = await params;
+  const user = await requireUser(isId(id) ? `/lists/${id}/send` : "/");
+  const list = await getList(user.id, id);
+  if (!list) return <NotFound />;
+  const locale = await getLocale();
+  const { sending: texts, lists } = await getMessages();
+  const contacts = (await listContacts(user.id))
+    .map((person) => ({ ...person, phone: formatPhone(person.phone) }))
+    .sort((a, b) => a.name.localeCompare(b.name, locale));
+
+  return (
+    <>
+      <Link href={`/lists/${list.id}`} className={styles.back}>
+        {texts.back}
+      </Link>
+      <h1>{texts.title}</h1>
+      <p className={styles.wrap}>
+        <bdi>{list.name}</bdi>
+        {" · "}
+        {formatCount(locale, list.items.length, lists.itemCount)}
+      </p>
+      {list.items.length === 0 ? (
+        <p className={form.hint}>{texts.empty}</p>
+      ) : (
+        <SendForm listId={list.id} newKey={randomUUID()} contacts={contacts} />
+      )}
+    </>
+  );
+}

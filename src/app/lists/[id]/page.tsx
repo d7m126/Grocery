@@ -5,6 +5,7 @@ import { cache } from "react";
 
 import styles from "@/app/lists/lists.module.css";
 import NotFound from "@/app/not-found";
+import form from "@/app/sign-in/sign-in-form.module.css";
 import { requireUser } from "@/auth/session";
 import { getLocale, getMessages } from "@/i18n/server";
 import { formatAmount, formatNumber } from "@/lists/format";
@@ -40,6 +41,11 @@ export default async function ListPage({ params }: Props) {
       <h1 className={styles.title}>
         <bdi>{list.name}</bdi>
       </h1>
+      {list.items.length > 0 && (
+        <Link href={`/lists/${list.id}/send`} className={`${form.secondary} ${styles.send}`}>
+          {texts.send}
+        </Link>
+      )}
       <ListView
         listId={list.id}
         name={list.name}

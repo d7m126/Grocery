@@ -10,6 +10,7 @@
   display: inline-flex;
   align-items: center;
   min-block-size: var(--touch-size);
+  min-inline-size: var(--touch-size);
   color: var(--color-primary);
   font-weight: 600;
 }
@@ -60,4 +61,12 @@
   padding: 0;
   border: 0;
   clip-path: inset(50%);
+}
+
+/* A link that looks like a button. */
+.send {
+  display: inline-flex;
+  align-items: center;
+  margin-block-end: var(--space-4);
+  text-decoration: none;
 }

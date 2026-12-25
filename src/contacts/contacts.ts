@@ -5,6 +5,7 @@
 // the number has an account, or has declined or blocked them.
 import type { Prisma } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/prisma";
+import { withdrawBetween } from "@/sending/withdraw";
 
 export const MAX_CONTACTS = 500;
 export const MAX_REQUESTS_PER_DAY = 20;
@@ -31,6 +32,17 @@ export type AcceptResult = "accepted" | "notFound" | "contactLimit" | "cannotAcc
 type Tx = Prisma.TransactionClient;
 
 /**
+ * Holds off every other change involving any of these numbers until the
+ * transaction ends.
+ */
+export async function lockPhones(tx: Tx, phones: string[]) {
+  // Always in the same order, so that two requests cannot deadlock.
+  for (const phone of [...phones].sort()) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(3, hashtext(${phone}))`;
+  }
+}
+
+/**
  * Runs `work` while no other change involving either number can run, so that
  * checks and limits hold under parallel requests. Everything that changes
  * contacts goes through here.
@@ -38,10 +50,7 @@ type Tx = Prisma.TransactionClient;
 function locked<T>(phones: [string, string], work: (tx: Tx) => Promise<T>): Promise<T> {
   return getPrisma().$transaction(
     async (tx) => {
-      // Always in the same order, so that two requests cannot deadlock.
-      for (const phone of [...phones].sort()) {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(3, hashtext(${phone}))`;
-      }
+      await lockPhones(tx, phones);
       return work(tx);
     },
     // Requests queue for the locks, so allow more than the default 2 seconds.
@@ -54,7 +63,7 @@ const isId = (id: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
 /** The key of a contact row: the smaller ID first. */
-const pair = (one: string, other: string) => {
+export const pair = (one: string, other: string) => {
   const [userAId, userBId] = [one.toLowerCase(), other.toLowerCase()].sort();
   return { userAId, userBId };
 };
@@ -202,6 +211,7 @@ export async function removeContact(me: Me, userId: string): Promise<"removed" |
 
   return locked([me.phone, other.phone], async (tx) => {
     const { count } = await tx.contact.deleteMany({ where: pair(me.id, userId) });
+    if (count) await withdrawBetween(tx, me.id, userId);
     return count ? "removed" : "notFound";
   });
 }
@@ -213,6 +223,7 @@ async function block(tx: Tx, me: Me, other: Me) {
     skipDuplicates: true,
   });
   await tx.contact.deleteMany({ where: pair(me.id, other.id) });
+  await withdrawBetween(tx, me.id, other.id);
   await tx.contactRequest.deleteMany({ where: { senderId: me.id, phone: other.phone } });
   // Kept, so that they still see it as waiting.
   await tx.contactRequest.updateMany({
