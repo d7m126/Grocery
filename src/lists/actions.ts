@@ -22,7 +22,9 @@ export async function createListAction(
   _previous: NewListState,
   formData: FormData,
 ): Promise<NewListState> {
-  const user = await requireUser("/");
+  // Set on the household page: the list is then the household's.
+  const household = text(formData, "household");
+  const user = await requireUser(household ? "/household" : "/");
   const input = text(formData, "name");
   const state: NewListState = { id: Date.now(), name: input, key: text(formData, "key") };
 
@@ -31,22 +33,31 @@ export async function createListAction(
 
   let result;
   try {
-    result = await createList(user.id, state.key, parsed.name);
+    const shelf = household ? { userId: user.id, householdId: household } : user.id;
+    result = await createList(shelf, state.key, parsed.name);
   } catch (error) {
     console.error("Creating a list failed:", error);
     return { ...state, error: "unavailable" };
   }
-  if ("error" in result) return { ...state, error: result.error };
+  if ("error" in result) {
+    const full = household && result.error === "listLimit";
+    return { ...state, error: full ? "householdListLimit" : result.error };
+  }
 
-  revalidatePath("/");
+  revalidatePath(household ? "/household" : "/");
   // Outside the try: redirect works by throwing.
-  redirect(`/lists/${result.id}`);
+  redirect(household ? `/household/lists/${result.id}` : `/lists/${result.id}`);
 }
 
 /** Every button of a list page. The previous state is not trusted. */
 export async function listAction(_previous: ListState, formData: FormData): Promise<ListState> {
   const listId = text(formData, "listId");
-  const user = await requireUser(isId(listId) ? `/lists/${listId}` : "/");
+  // Set on the page of a household list.
+  const household = text(formData, "household");
+  const overview = household ? "/household" : "/";
+  const path = `${household ? "/household" : ""}/lists/${listId}`;
+  const user = await requireUser(isId(listId) ? path : overview);
+  const shelf = household ? { userId: user.id, householdId: household } : user.id;
   // Sent by JavaScript with an item: it was typed by whoever is named here, and
   // is not for someone who has signed in since.
   const owner = text(formData, "owner");
@@ -73,16 +84,16 @@ export async function listAction(_previous: ListState, formData: FormData): Prom
   try {
     if (intent === "rename") {
       const parsed = parseListName(values.name);
-      result = "error" in parsed ? parsed.error : await renameList(user.id, listId, parsed.name);
+      result = "error" in parsed ? parsed.error : await renameList(shelf, listId, parsed.name);
     } else if (intent === "add" || intent === "edit") {
       const parsed = parseItem(values);
       if ("error" in parsed) result = parsed.error;
-      else if (intent === "add") result = await addItem(user.id, listId, state.key, parsed.item);
-      else result = await updateItem(user.id, listId, itemId, parsed.item);
+      else if (intent === "add") result = await addItem(shelf, listId, state.key, parsed.item);
+      else result = await updateItem(shelf, listId, itemId, parsed.item);
     } else if (intent === "remove") {
-      result = await removeItem(user.id, listId, itemId);
+      result = await removeItem(shelf, listId, itemId);
     } else if (intent === "deleteList") {
-      result = await deleteList(user.id, listId);
+      result = await deleteList(shelf, listId);
     } else {
       result = "unavailable" as const;
     }
@@ -95,9 +106,9 @@ export async function listAction(_previous: ListState, formData: FormData): Prom
   // "not found" before the message could be read.
   if (result === "listGone") return { ...state, error: result };
 
-  revalidatePath("/");
-  revalidatePath(`/lists/${listId}`);
-  if (result === "deleted") redirect("/");
+  revalidatePath(overview);
+  revalidatePath(path);
+  if (result === "deleted") redirect(overview);
 
   if (result === "added") return { ...state, done: result, key: randomUUID() };
   return result === "renamed" || result === "saved" || result === "removed"

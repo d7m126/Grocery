@@ -38,6 +38,16 @@
   margin: 0;
 }
 
+/* Around an item that has a box of its own, which needs the width to keep its two
+   buttons side by side on a narrow screen. */
+.row.tight {
+  padding: var(--space-1);
+}
+
+.tight > .actions {
+  padding: 0 var(--space-2) var(--space-2);
+}
+
 .name {
   font-weight: 600;
   /* A long name without spaces must not widen the page. */

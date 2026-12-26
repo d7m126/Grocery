@@ -33,13 +33,15 @@ export function BottomNav() {
               href={href}
               className={styles.tab}
               // A list is a page inside Lists, a received or sent list one inside
-              // Inbox, and Contacts one inside Profile.
+              // Inbox, Contacts one inside Profile, and a household list one inside
+              // Household.
               aria-current={
                 pathname === href
                   ? "page"
                   : (href === "/" && pathname.startsWith("/lists/")) ||
                       (href === "/inbox" && /^\/(inbox\/list|sent)(\/|$)/.test(pathname)) ||
-                      (href === "/profile" && pathname === "/contacts")
+                      (href === "/profile" && pathname === "/contacts") ||
+                      (href === "/household" && pathname.startsWith("/household/"))
                     ? "true"
                     : undefined
               }

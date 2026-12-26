@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { Client } from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET, POST } from "@/app/api/shopping/route";
@@ -24,7 +25,7 @@ import { finishList, getShopping, markItem, reopenList } from "@/sending/shoppin
 import { fakeRequest } from "./auth-helpers";
 import { newUser, type TestUser } from "./contacts-helpers";
 import { listWith, row, rowsBetween, send, sending } from "./sending-helpers";
-import { resetSharedClient } from "./test-database";
+import { requireTestDatabaseUrl, resetSharedClient } from "./test-database";
 
 let request = fakeRequest();
 vi.mock("next/headers", () => ({
@@ -282,6 +283,106 @@ describe("finishing and reopening", () => {
   });
 });
 
+describe("what changes nothing", () => {
+  it("leaves the version: a refused mark, finishing twice and reopening twice", async () => {
+    const { them, id, items } = await received(["Milk"]);
+    const version = async () => (await row(id))!.version;
+
+    expect(await finishList(them.id, id, 1)).toBe("finished");
+    const finished = await version();
+    expect(await markItem(them.id, id, items[0], "bought")).toEqual({ finishedVersion: finished });
+    expect(await version()).toBe(finished);
+    expect(await finishList(them.id, id, 1)).toBe("finished");
+    expect(await version()).toBe(finished);
+
+    expect(await reopenList(them.id, id)).toBe("reopened");
+    const reopened = await version();
+    expect(await reopenList(them.id, id)).toBe("reopened");
+    expect(await version()).toBe(reopened);
+  });
+
+  it.each(["removed", "foreign", "waiting", "declined"] as const)(
+    "answers gone to every change of a %s list, and leaves it as it was",
+    async (state) => {
+      const { them, id, items } = await received(["Milk"], state === "removed" || state === "foreign");
+      // Finished too, where it can be: that must not show through.
+      if (state === "removed" || state === "foreign") await finishList(them.id, id, 1);
+      if (state === "removed") expect(await removeReceived(them.id, id)).toBe("removed");
+      if (state === "declined") await declineList(them.id, id);
+      const user = state === "foreign" ? await newUser() : them;
+      const before = await row(id);
+
+      expect(await markItem(user.id, id, items[0], "bought")).toBe("gone");
+      expect(await finishList(user.id, id, 100)).toBe("gone");
+      expect(await reopenList(user.id, id)).toBe("gone");
+      expect(await row(id)).toEqual(before);
+    },
+  );
+});
+
+/**
+ * Starts `call` while another connection has changed the list and not yet
+ * committed, and commits once `call` waits for it.
+ */
+async function during<T>(id: string, change: string, call: () => Promise<T>) {
+  const client = new Client({ connectionString: requireTestDatabaseUrl() });
+  await client.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(`UPDATE "SentList" SET ${change}, version = version + 1 WHERE id = $1`, [id]);
+    const [{ pid }] = (await client.query("SELECT pg_backend_pid() AS pid")).rows;
+    const result = call();
+    await vi.waitFor(async () => {
+      const [{ count }] = await getPrisma().$queryRaw<{ count: bigint }[]>`
+        SELECT count(*) FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+      expect(Number(count)).toBe(1);
+    }, { timeout: 5_000 });
+    await client.query("COMMIT");
+    return await result;
+  } finally {
+    await client.end();
+  }
+}
+
+describe("a change that waits for another one", () => {
+  const FINISH = '"finishedAt" = now()';
+  const REOPEN = '"finishedAt" = NULL';
+
+  it("reopens a list that was finished meanwhile", async () => {
+    const { them, id } = await received(["Milk"]);
+    expect(await during(id, FINISH, () => reopenList(them.id, id))).toBe("reopened");
+    expect((await row(id))!.finishedAt).toBeNull();
+  });
+
+  it("finishes a finished list that was reopened meanwhile", async () => {
+    const { them, id } = await received(["Milk"]);
+    await finishList(them.id, id, 1);
+    expect(await during(id, REOPEN, () => finishList(them.id, id, 1))).toBe("finished");
+    expect((await row(id))!.finishedAt).not.toBeNull();
+  });
+
+  it("marks a finished list that was reopened meanwhile", async () => {
+    const { them, id, items } = await received(["Milk"]);
+    await finishList(them.id, id, 1);
+    const result = await during(id, REOPEN, () => markItem(them.id, id, items[0], "bought"));
+    expect(result).toEqual({ version: (await row(id))!.version });
+    expect(await marksOf(them.id, id)).toEqual({ [items[0]]: "bought" });
+  });
+
+  it("refuses a mark on a list that was finished meanwhile", async () => {
+    const { them, id, items } = await received(["Milk"]);
+    const result = await during(id, FINISH, () => markItem(them.id, id, items[0], "bought"));
+    expect(result).toEqual({ finishedVersion: (await row(id))!.version });
+    expect(await marksOf(them.id, id)).toEqual({});
+  });
+
+  it("finds a list gone that was removed meanwhile", async () => {
+    const { them, id } = await received(["Milk"]);
+    const removed = '"recipientRemovedAt" = now()';
+    expect(await during(id, removed, () => reopenList(them.id, id))).toBe("gone");
+  });
+});
+
 describe("after the sender loses the list", () => {
   const stopSeeing = async (me: TestUser, id: string) => {
     expect(await getShopping(me.id, id, "sent")).toBeNull();
@@ -367,6 +468,29 @@ describe("races", () => {
       expect(reopened).toBe("reopened");
       await reopenList(them.id, id);
       expect((await row(id))!.finishedAt).toBeNull();
+    }
+  });
+
+  it("never calls a list gone that the recipient can shop", async () => {
+    const { them, id, items } = await received(["Milk"]);
+    const finish = () => finishList(them.id, id, 1);
+    const reopen = () => reopenList(them.id, id);
+    const mark = () => markItem(them.id, id, items[0], "bought");
+    const both = async (i: number, a: () => Promise<unknown>, b: () => Promise<unknown>) => {
+      const results = await Promise.all((i % 2 ? [b, a] : [a, b]).map((call) => call()));
+      return i % 2 ? results.reverse() : results;
+    };
+    for (let i = 0; i < 20; i++) {
+      await reopen();
+      expect(await both(i, reopen, finish)).toEqual(["reopened", "finished"]);
+
+      await finish();
+      const [marked, reopened] = await both(i, mark, reopen);
+      expect(reopened).toBe("reopened");
+      expect(marked).not.toBe("gone");
+
+      await finish();
+      expect(await both(i, finish, reopen)).toEqual(["finished", "reopened"]);
     }
   });
 

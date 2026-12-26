@@ -1,9 +1,10 @@
 import type { Prisma } from "@/generated/prisma/client";
 
 /**
- * Deals with the lists between two people who are no longer contacts: waiting
- * ones are withdrawn, and accepted ones stay with the recipient only. Declined
- * ones stay with the sender. Call it in the transaction that ends the contact.
+ * Deals with the household invitations and lists between two people who are no
+ * longer contacts: waiting invitations and lists are withdrawn, and accepted
+ * lists stay with the recipient only. Declined ones stay with the sender. Call
+ * it in the transaction that ends the contact.
  */
 export async function withdrawBetween(tx: Prisma.TransactionClient, one: string, other: string) {
   const between = {
@@ -12,6 +13,7 @@ export async function withdrawBetween(tx: Prisma.TransactionClient, one: string,
       { senderId: other, recipientId: one },
     ],
   };
+  await tx.householdInvite.deleteMany({ where: between });
   // Waiting first: one that is accepted meanwhile is then found as accepted.
   await tx.sentList.deleteMany({ where: { ...between, status: "waiting" } });
   await tx.sentList.updateMany({

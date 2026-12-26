@@ -3,8 +3,9 @@
 A mobile web app for sending grocery lists to your contacts and sharing lists
 with your household. So far it has the basic layout in English and Arabic and a
 database connection, you can sign in with your phone number, set your name,
-manage your contacts, make grocery lists, send them to your contacts and shop
-from the ones you get. The other features come later.
+manage your contacts, make grocery lists, send them to your contacts, shop
+from the ones you get and share lists with your household. The other features
+come later.
 
 Built with Next.js, React, TypeScript, Prisma and PostgreSQL.
 
@@ -159,6 +160,25 @@ that fail are kept in the open page until they are sent again or discarded.
 Those refused because the list was finished or is gone are listed until they are
 dismissed or the page is reloaded.
 The server code is in `src/sending/shopping.ts`.
+
+## Households
+
+A user can be in one household. Its creator is the owner and invites their
+contacts; until they accept, they see only its name and who invited them.
+Members see each other's names, not numbers. When the owner leaves, the member
+who joined first after them becomes the owner and the waiting invitations are
+withdrawn; ending the contact between the two withdraws an invitation too. The
+last member takes the household and its lists with them.
+
+A household has at most 10 members, 100 lists of 200 items each and 20 waiting
+invitations, and an owner can send 50 invitations in 24 hours.
+
+Every member can change the household's lists and mark their items, as in
+shopping; the last edit of an item wins. Open pages ask `/api/household` for
+changes as those of sent lists do. Household lists are rows of the same tables
+as one's own, changed through the same functions in `src/lists/lists.ts` under a
+lock of the household, which also checks the membership. The rest is in
+`src/household/`.
 
 ## Languages and texts
 

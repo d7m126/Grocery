@@ -102,11 +102,16 @@ export function useSafeRefresh() {
   };
 }
 
-/** For the received and sent views; `stamp` is what the page was made from. */
-export function LiveView({ view, stamp }: Readonly<{ view: "inbox" | "sent"; stamp: string }>) {
+/** Loads the page again when `url` answers another stamp than it was made from. */
+export function LiveStamp({ url, stamp }: Readonly<{ url: string; stamp: string }>) {
   const refresh = useSafeRefresh();
-  usePoll<{ stamp: string }>(`/api/shopping?view=${view}`, (answer) => {
+  usePoll<{ stamp: string }>(url, (answer) => {
     if (answer.stamp !== stamp) refresh();
   });
   return null;
+}
+
+/** For the received and sent views; `stamp` is what the page was made from. */
+export function LiveView({ view, stamp }: Readonly<{ view: "inbox" | "sent"; stamp: string }>) {
+  return <LiveStamp url={`/api/shopping?view=${view}`} stamp={stamp} />;
 }

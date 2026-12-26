@@ -97,6 +97,8 @@
   display: flex;
   flex: none;
   inline-size: 6rem;
+  /* Also on a line of its own. */
+  min-block-size: var(--touch-size);
 }
 
 .side button {

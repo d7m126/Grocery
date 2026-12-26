@@ -626,6 +626,44 @@ for (const locale of ["en", "ar"] as const) {
   });
 }
 
+for (const locale of ["en", "ar"] as const) {
+  test(`the Unavailable button is beside the name at 320px, and below it with large text, in ${locale}`, async ({ browser, baseURL }) => {
+    const { b, inbox, close } = await setup(browser, baseURL!, locale);
+    const { items, m } = data[locale];
+    await b.page.goto(inbox);
+    await loaded(b.page);
+    await breakMarks(b.page);
+    const boxes = async (item: string) => ({
+      main: (await tick(b.page, item).boundingBox())!,
+      side: (await second(b.page, item).boundingBox())!,
+    });
+
+    for (const item of items) {
+      const { main, side } = await boxes(item);
+      expect(side.y, item).toBeLessThan(main.y + main.height / 2);
+      expect(locale === "ar" ? side.x < main.x : side.x > main.x, item).toBe(true);
+      expect(side.height, item).toBeGreaterThanOrEqual(44);
+    }
+    let before = await places(b.page);
+    await second(b.page, items[0]).click();
+    await expect(row(b.page, items[0])).toContainText(m.shopping.notSaved);
+    expect(await places(b.page)).toEqual(before);
+
+    await b.page.evaluate(() => void (document.documentElement.style.fontSize = "150%"));
+    for (const item of items) {
+      const { main, side } = await boxes(item);
+      expect(side.y, item).toBeGreaterThanOrEqual(main.y + main.height - 1);
+      expect(side.height, item).toBeGreaterThanOrEqual(44);
+    }
+    before = await places(b.page);
+    await second(b.page, items[2]).click();
+    await expect(row(b.page, items[2])).toContainText(m.shopping.notSaved);
+    expect(await places(b.page)).toEqual(before);
+    expect((await boxes(items[2])).side.height).toBeGreaterThanOrEqual(44);
+    await close();
+  });
+}
+
 test("another device's marks arrive without disturbing focus or an open question", async ({ browser, baseURL }) => {
   const { a, b, id, itemIds, inbox, sent, close } = await setup(browser, baseURL!);
   await a.page.goto(sent);

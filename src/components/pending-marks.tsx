@@ -25,11 +25,17 @@ import type { Mark, MarkResult } from "@/sending/shopping";
 import own from "./pending-adds.module.css";
 import { useLeaveWarning, useOwner } from "./unsaved";
 
+/** The page of a list with marks. */
+const listPath = ({ household, listId }: Pick<Tapped, "household" | "listId">) =>
+  household ? `/household/lists/${listId}` : `/inbox/list/${listId}`;
+
 // A request with no answer by then counts as failed.
 const GIVE_UP_MS = 15_000;
 
 /** The latest tap on one item. */
 export type Tapped = {
+  /** The list is a household's, not a received one. */
+  household?: boolean;
   listId: string;
   listName: string;
   itemId: string;
@@ -42,8 +48,11 @@ export type Tapped = {
 };
 
 /** A mark the server would not take. It cannot be sent again. */
-export type Refused = Pick<Tapped, "listId" | "listName" | "itemId" | "itemName"> & {
-  reason: "finished" | "gone";
+export type Refused = Pick<
+  Tapped,
+  "household" | "listId" | "listName" | "itemId" | "itemName"
+> & {
+  reason: "finished" | "gone" | "itemGone";
   /** Of the list, if finished: a page newer than this shows it open again. */
   version?: number;
 };
@@ -110,9 +119,9 @@ function useStore(userId: string | null | undefined) {
   // Every tap is sent at once. Answers may come in any order: only the one to
   // the latest tap counts, and the server ignores an older tap that comes late.
   const mark = async (
-    tap: Pick<Tapped, "listId" | "listName" | "itemId" | "itemName" | "mark">,
+    tap: Pick<Tapped, "household" | "listId" | "listName" | "itemId" | "itemName" | "mark">,
   ) => {
-    const { listId, listName, itemId, itemName, mark } = tap;
+    const { household, listId, listName, itemId, itemName, mark } = tap;
     const number = ++seq.current;
     client.current ??= randomId();
     setStore((now) => ({
@@ -121,12 +130,12 @@ function useStore(userId: string | null | undefined) {
       refused: now.refused.filter((entry) => entry.itemId !== itemId),
     }));
 
-    let result: MarkResult | undefined;
+    let result: MarkResult | "itemGone" | undefined;
     // Not AbortSignal.timeout, which older Safari does not have.
     const controller = new AbortController();
     const giveUp = window.setTimeout(() => controller.abort(), GIVE_UP_MS);
     try {
-      const response = await fetch("/api/shopping", {
+      const response = await fetch(household ? "/api/household" : "/api/shopping", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ listId, itemId, mark, client: client.current, seq: number }),
@@ -148,11 +157,12 @@ function useStore(userId: string | null | undefined) {
       return settle(itemId, number, { state: "saved", version: result.version });
     }
     const refusal: Refused = {
+      household,
       listId,
       listName,
       itemId,
       itemName,
-      ...(result === "gone"
+      ...(typeof result === "string"
         ? { reason: result }
         : { reason: "finished", version: result.finishedVersion }),
     };
@@ -231,9 +241,7 @@ export function FailedMarks() {
   const texts = useMessages();
   const { failed, retry, discard, refused, shown, dismiss, expired } = usePendingMarks();
   const lists = new Map(
-    failed
-      .filter((item) => item.listId !== shown)
-      .map((item) => [item.listId, item.listName]),
+    failed.filter((item) => item.listId !== shown).map((item) => [item.listId, item]),
   );
   const unsaid = refused.filter(
     (entry) => entry.reason !== "finished" || entry.listId !== shown,
@@ -260,12 +268,12 @@ export function FailedMarks() {
             </div>
           </li>
         )}
-        {[...lists].map(([listId, name]) => (
+        {[...lists].map(([listId, item]) => (
           <li key={listId} className={`${rows.row} ${own.entry}`}>
             <p id={`marks-${listId}`} role="alert" className={own.clamp}>
               <span className={styles.error}>{texts.shopping.listNotSaved}</span>{" "}
-              <Link href={`/inbox/list/${listId}`} className={own.link}>
-                <bdi>{name}</bdi>
+              <Link href={listPath(item)} className={own.link}>
+                <bdi>{item.listName}</bdi>
               </Link>
             </p>
             <div className={rows.actions}>
@@ -302,7 +310,7 @@ export function FailedMarks() {
                   {entry.reason === "gone" ? (
                     name
                   ) : (
-                    <Link href={`/inbox/list/${entry.listId}`} className={own.link}>
+                    <Link href={listPath(entry)} className={own.link}>
                       {name}
                     </Link>
                   )}

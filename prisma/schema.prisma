@@ -26,6 +26,10 @@ model User {
   listsSent    SentList[]          @relation("sender")
   listsGot     SentList[]          @relation("recipient")
   sendLog      SendLog[]
+  household    HouseholdMember?
+  invitesSent  HouseholdInvite[]    @relation("inviter")
+  invitesGot   HouseholdInvite[]    @relation("invitee")
+  inviteLog    HouseholdInviteLog[]
 }
 
 // A request to become contacts, sent to a phone number that may not have an
@@ -113,17 +117,25 @@ model Session {
   @@index([expiresAt])
 }
 
+// A user's own list, or a household's: exactly one of the two is set, which the
+// migration requires.
 model GroceryList {
-  id        String     @id @default(uuid()) @db.Uuid
-  ownerId   String     @db.Uuid
-  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  name      String
-  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  id          String     @id @default(uuid()) @db.Uuid
+  ownerId     String?    @db.Uuid
+  owner       User?      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  householdId String?    @db.Uuid
+  household   Household? @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  name        String
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
   // Set on every change to the list or its items.
-  updatedAt DateTime   @default(now()) @db.Timestamptz(3)
-  items     ListItem[]
+  updatedAt   DateTime   @default(now()) @db.Timestamptz(3)
+  // Goes up with every mark, so that an open page of a household list can tell
+  // what is newer than what it shows.
+  version     Int        @default(0)
+  items       ListItem[]
 
   @@index([ownerId, updatedAt])
+  @@index([householdId, updatedAt])
 }
 
 // The labels are in src/i18n/messages.
@@ -150,6 +162,10 @@ model ListItem {
   unit      Unit?
   note      String?
   createdAt DateTime    @default(now()) @db.Timestamptz(3)
+  // Only on household lists; as on SentItem.
+  mark       ItemMark?
+  markClient String?    @db.Uuid
+  markSeq    Int?
 
   @@index([listId, createdAt])
 }
@@ -215,6 +231,58 @@ model SentItem {
 // One row per copy sent, for the daily limit and so that one form sent twice
 // sends once. Cancelling keeps it.
 model SendLog {
+  id        String   @id @db.Uuid
+  senderId  String   @db.Uuid
+  sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  createdAt DateTime @db.Timestamptz(3)
+
+  @@index([senderId, createdAt])
+}
+
+// People who share lists. It is deleted when its last member leaves.
+model Household {
+  id        String            @id @db.Uuid
+  name      String
+  createdAt DateTime          @default(now()) @db.Timestamptz(3)
+  members   HouseholdMember[]
+  lists     GroceryList[]
+  invites   HouseholdInvite[]
+}
+
+// A user is in at most one household, so the user is the key. The owner is the
+// member who joined first: the creator, and after them the longest-standing one.
+model HouseholdMember {
+  userId      String    @id @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  householdId String    @db.Uuid
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  // The order of joining.
+  seq         Int       @default(autoincrement())
+
+  @@index([householdId, seq])
+}
+
+// A waiting invitation. Accepting, declining, cancelling and withdrawing all
+// delete it.
+model HouseholdInvite {
+  id          String    @id @default(uuid()) @db.Uuid
+  householdId String    @db.Uuid
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  // The owner who invited.
+  senderId    String    @db.Uuid
+  sender      User      @relation("inviter", fields: [senderId], references: [id], onDelete: Cascade)
+  recipientId String    @db.Uuid
+  recipient   User      @relation("invitee", fields: [recipientId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([householdId, recipientId])
+  @@index([recipientId])
+  @@index([senderId, recipientId])
+}
+
+// One row per invitation sent, for the daily limit and so that one form sent
+// twice invites once. Cancelling keeps it.
+model HouseholdInviteLog {
   id        String   @id @db.Uuid
   senderId  String   @db.Uuid
   sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)

@@ -16,7 +16,7 @@ import rows from "@/app/contacts/page.module.css";
 import own from "@/app/lists/lists.module.css";
 import form from "@/app/sign-in/sign-in-form.module.css";
 import { useLocale, useMessages } from "@/i18n/client";
-import { focusHeading, mayFocus } from "@/lib/focus";
+import { mayFocus } from "@/lib/focus";
 import { formatCount, formatNumber } from "@/lists/format";
 import { shopAction } from "@/sending/actions";
 import { caught } from "@/sending/caught";
@@ -24,8 +24,10 @@ import type { Mark, Shopping } from "@/sending/shopping";
 import type { ShopState } from "@/sending/state";
 
 import { usePoll, useSafeRefresh } from "./live";
-import { SignInButton, usePendingMarks } from "./pending-marks";
+import { MarkButtons, markClass, MarkContent, markLabel } from "./mark-row";
+import { usePendingMarks } from "./pending-marks";
 import styles from "./shopping-list.module.css";
+import { UnsavedMarks } from "./unsaved-marks";
 
 const shop = caught<ShopState>(shopAction, (_formData, error) => ({ id: Date.now(), error }));
 
@@ -38,34 +40,6 @@ type Item = {
 };
 
 type Shown = { item: Item; mark: Mark | null; failed: boolean };
-
-/** Takes the room of a text without showing it or having it read. */
-const Room = ({ text }: Readonly<{ text: string }>) => (
-  <span className={styles.room} data-text={text} aria-hidden="true" />
-);
-
-const symbols = { bought: "\u2713", unavailable: "\u2715" } as const;
-
-function Content({ item, mark, failed, detail }: Readonly<Shown & { detail: React.ReactNode }>) {
-  return (
-    <>
-      <span className={styles.box} aria-hidden="true">
-        {failed ? "!" : mark && symbols[mark]}
-      </span>
-      <span className={styles.text}>
-        <span className={`${rows.name} ${styles.name}`}>
-          <bdi>{item.name}</bdi>
-        </span>
-        {detail}
-        {item.note && (
-          <span className={`${form.hint} ${own.wrap}`} dir="auto">
-            {item.note}
-          </span>
-        )}
-      </span>
-    </>
-  );
-}
 
 export function ShoppingList({
   side,
@@ -157,19 +131,13 @@ export function ShoppingList({
     if (state.id && mayFocus(area.current)) message.current?.focus();
   }, [state]);
 
-  const tap = (item: Item, mark: Mark | null) => (event: FormEvent) => {
+  const tap = (item: Pick<Item, "id" | "name">, mark: Mark | null) => (event: FormEvent) => {
     event.preventDefault();
     marks.mark({ listId: id, listName: name, itemId: item.id, itemName: item.name, mark });
   };
 
-  /** For the buttons under the list, which go once they are used. */
-  const settle = (act: (listId: string) => void) => () => {
-    focusHeading();
-    act(id);
-  };
-
   /** One button of an item, which also works as a form without JavaScript. */
-  const press = (item: Item, mark: Mark | null) => ({
+  const press = (item: Pick<Item, "id" | "name">, mark: Mark | null) => ({
     action,
     onSubmit: tap(item, mark),
     children: (
@@ -199,13 +167,13 @@ export function ShoppingList({
       );
     }
 
-    const label = failed ? texts.notSaved : mark ? texts[mark] : texts.notMarked;
-    const className = `${styles.item} ${mark ? styles[mark] : ""} ${failed ? styles.failed : ""}`;
+    const className = markClass(mark, failed);
 
     if (!shopping) {
+      const label = markLabel(texts, mark, failed);
       return (
         <li key={item.id} className={`${className} ${styles.readOnly}`}>
-          <Content
+          <MarkContent
             item={item}
             mark={mark}
             failed={failed}
@@ -220,62 +188,9 @@ export function ShoppingList({
       );
     }
 
-    const stateId = `state-${item.id}`;
-    const main = press(item, mark === "bought" ? null : "bought");
-    // After a failure the second button sends the same choice again.
-    const second = press(
-      item,
-      failed ? mark : mark === "unavailable" ? null : "unavailable",
-    );
     return (
       <li key={item.id} className={className}>
-        <form action={main.action} onSubmit={main.onSubmit} className={styles.main}>
-          {main.children}
-          <button
-            type="submit"
-            className={styles.tick}
-            aria-pressed={mark === "bought"}
-            aria-describedby={stateId}
-          >
-            <Content
-              item={item}
-              mark={mark}
-              failed={failed}
-              // Has the room for "Not saved" all along, so that nothing moves.
-              detail={
-                <span className={styles.stack}>
-                  <Room text={`${texts.notSaved} ${item.amount ?? "\u00a0"}`} />
-                  <span>
-                    {failed && <span className={form.error}>{texts.notSaved} </span>}
-                    {item.amount ?? "\u00a0"}
-                  </span>
-                </span>
-              }
-            />
-          </button>
-        </form>
-        <span id={stateId} className={styles.hidden}>
-          {label}
-        </span>
-        {failed && (
-          <span role="alert" className={styles.hidden}>
-            {texts.notSaved}: <bdi>{item.name}</bdi>
-          </span>
-        )}
-        <form action={second.action} onSubmit={second.onSubmit} className={styles.side}>
-          {second.children}
-          <button
-            type="submit"
-            aria-pressed={failed ? undefined : mark === "unavailable"}
-            aria-label={`${failed ? messages.lists.retry : texts.unavailable}: ${item.name}`}
-          >
-            <span className={styles.stack}>
-              <Room text={texts.unavailable} />
-              <Room text={messages.lists.retry} />
-              <span>{failed ? messages.lists.retry : texts.unavailable}</span>
-            </span>
-          </button>
-        </form>
+        <MarkButtons item={item} mark={mark} failed={failed} press={press} />
       </li>
     );
   };
@@ -333,29 +248,7 @@ export function ShoppingList({
               {texts.errors[state.error]}
             </p>
           )}
-          {failed && (
-            <>
-              {marks.expired ? (
-                <p role="alert" className={form.error}>
-                  {texts.signedOut}
-                </p>
-              ) : (
-                <p className={form.error}>{texts.failed}</p>
-              )}
-              <div className={rows.actions}>
-                {marks.expired && <SignInButton className={form.secondary} />}
-                {shopping && (
-                  <button type="button" className={form.secondary} onClick={settle(marks.retry)}>
-                    {messages.lists.retry}
-                  </button>
-                )}
-                <button type="button" className={form.secondary} onClick={settle(marks.discard)}>
-                  {texts.discard}
-                </button>
-              </div>
-            </>
-          )}
-          {sending && !failed && <p className={form.hint}>{texts.saving}</p>}
+          <UnsavedMarks listId={id} canRetry={shopping} />
           {current.finished ? (
             <form action={action}>
               <input type="hidden" name="intent" value="reopen" />

@@ -4,7 +4,7 @@
 //
 // Every change first updates the list's row, which locks it until the
 // transaction ends: a mark, finishing, reopening and removing happen one after
-// the other.
+// the other. What a change does is decided only once the row is locked.
 import type { ItemMark } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/prisma";
@@ -26,17 +26,22 @@ const transaction = <T>(work: (tx: Tx) => Promise<T>) =>
   // Quick taps queue for the list's row.
   getPrisma().$transaction(work, { maxWait: 10_000, timeout: 10_000 });
 
-/** The list if it can be shopped, or if `finished`, reopened. */
-const shoppable = (userId: string, id: string, finished = false) =>
-  ({
-    ...inInbox(userId),
-    id,
-    status: "accepted",
-    finishedAt: finished ? { not: null } : null,
-  }) satisfies Prisma.SentListWhereInput;
-
-const findFinished = (tx: Tx, userId: string, id: string) =>
-  tx.sentList.findFirst({ where: shoppable(userId, id, true), select: { version: true } });
+/**
+ * Locks the list if the user can shop it, finished or not, and then reads it:
+ * what it says stays true until the transaction ends. Null if they cannot.
+ */
+async function lockShopped(tx: Tx, userId: string, id: string) {
+  const { count } = await tx.sentList.updateMany({
+    where: { ...inInbox(userId), id, status: "accepted" },
+    // Changes nothing, but locks the row.
+    data: { version: { increment: 0 } },
+  });
+  if (!count) return null;
+  return tx.sentList.findUniqueOrThrow({
+    where: { id },
+    select: { finishedAt: true, version: true },
+  });
+}
 
 /**
  * Marks one item, or unmarks it with null. A tap that arrives after a later one
@@ -51,14 +56,10 @@ export async function markItem(
 ): Promise<MarkResult> {
   if (!isId(listId) || !isId(itemId)) return "gone";
   return transaction(async (tx) => {
-    const { count } = await tx.sentList.updateMany({
-      where: shoppable(userId, listId),
-      data: { version: { increment: 1 } },
-    });
-    if (!count) {
-      const finished = await findFinished(tx, userId, listId);
-      return finished ? { finishedVersion: finished.version } : "gone";
-    }
+    const list = await lockShopped(tx, userId, listId);
+    if (!list) return "gone";
+    if (list.finishedAt) return { finishedVersion: list.version };
+    await tx.sentList.update({ where: { id: listId }, data: { version: { increment: 1 } } });
 
     const item = { id: itemId, sentListId: listId };
     const marked = await tx.sentItem.updateMany({
@@ -97,12 +98,14 @@ export async function finishList(
   if (!isId(id)) return "gone";
   try {
     return await transaction(async (tx) => {
-      const { count } = await tx.sentList.updateMany({
-        where: shoppable(userId, id),
+      const list = await lockShopped(tx, userId, id);
+      if (!list) return "gone";
+      // Also the answer to finishing twice.
+      if (list.finishedAt) return "finished";
+      await tx.sentList.update({
+        where: { id },
         data: { finishedAt: new Date(), version: { increment: 1 } },
       });
-      // Also the answer to finishing twice.
-      if (!count) return (await findFinished(tx, userId, id)) ? "finished" : "gone";
       const left = await tx.sentItem.count({ where: { sentListId: id, mark: null } });
       if (left > unmarked) throw new MoreUnmarked();
       return "finished";
@@ -115,16 +118,18 @@ export async function finishList(
 
 export async function reopenList(userId: string, id: string): Promise<"reopened" | "gone"> {
   if (!isId(id)) return "gone";
-  await getPrisma().sentList.updateMany({
-    where: shoppable(userId, id, true),
-    data: { finishedAt: null, version: { increment: 1 } },
+  return transaction(async (tx) => {
+    const list = await lockShopped(tx, userId, id);
+    if (!list) return "gone";
+    // Also the answer to reopening twice.
+    if (list.finishedAt) {
+      await tx.sentList.update({
+        where: { id },
+        data: { finishedAt: null, version: { increment: 1 } },
+      });
+    }
+    return "reopened";
   });
-  // Also the answer to reopening twice.
-  const row = await getPrisma().sentList.findFirst({
-    where: shoppable(userId, id),
-    select: { id: true },
-  });
-  return row ? "reopened" : "gone";
 }
 
 /** What an open page of a list asks for again and again, or null. */

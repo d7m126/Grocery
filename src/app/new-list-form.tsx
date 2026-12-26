@@ -9,10 +9,23 @@ import { mayFocus } from "@/lib/focus";
 import { createListAction } from "@/lists/actions";
 import { CODE_POINTS_PER_CHARACTER, MAX_LIST_NAME_LENGTH } from "@/lists/item";
 import type { NewListState } from "@/lists/state";
+import { caught } from "@/sending/caught";
 
-export function NewListForm({ newKey }: Readonly<{ newKey: string }>) {
+// Only on the household page: a call that fails leaves the form as it is.
+const createShared = caught<NewListState>(createListAction, (formData, error) => ({
+  id: Date.now(),
+  name: String(formData.get("name") ?? ""),
+  key: String(formData.get("key") ?? ""),
+  error,
+}));
+
+/** With `household`, the list is that household's. */
+export function NewListForm({
+  newKey,
+  household,
+}: Readonly<{ newKey: string; household?: string }>) {
   const texts = useMessages().lists;
-  const [state, action, pending] = useActionState(createListAction, {
+  const [state, action, pending] = useActionState(household ? createShared : createListAction, {
     id: 0,
     name: "",
     key: newKey,
@@ -26,6 +39,7 @@ export function NewListForm({ newKey }: Readonly<{ newKey: string }>) {
   return (
     <form action={action} className={`${styles.form} ${rows.section}`}>
       <input type="hidden" name="key" value={state.key} />
+      {household && <input type="hidden" name="household" value={household} />}
       <label htmlFor="list-name">{texts.newName}</label>
       <input
         ref={input}

@@ -7,7 +7,7 @@ import { lockPhones, pair } from "@/contacts/contacts";
 import type { Prisma } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/prisma";
 import { asUuid } from "@/lists/item";
-import { isId, keyedId, lockLists } from "@/lists/lists";
+import { isId, keyedId, lockHousehold, lockLists } from "@/lists/lists";
 
 export const MAX_SENDS_PER_DAY = 50;
 export const MAX_WAITING_PER_PERSON = 10;
@@ -54,8 +54,16 @@ export async function sendList(
       await lockPhones(tx, [me.phone, ...recipients.map((user) => user.phone)]);
       await lockLists(tx, me.id);
 
+      // A household list can be sent by any member: not while they are removed.
+      const inHousehold = { household: { members: { some: { userId: me.id } } } };
+      const shared = await tx.groceryList.findFirst({
+        where: { id: listId, ...inHousehold },
+        select: { householdId: true },
+      });
+      if (shared) await lockHousehold(tx, shared.householdId!);
+
       const list = await tx.groceryList.findFirst({
-        where: { id: listId, ownerId: me.id },
+        where: { id: listId, OR: [{ ownerId: me.id }, inHousehold] },
         select: {
           name: true,
           items: {

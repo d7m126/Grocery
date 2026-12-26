@@ -10,7 +10,7 @@ import { requireUser } from "@/auth/session";
 import { listContacts } from "@/contacts/contacts";
 import { getLocale, getMessages } from "@/i18n/server";
 import { formatCount } from "@/lists/format";
-import { getList, isId } from "@/lists/lists";
+import { getHouseholdList, getList, isId } from "@/lists/lists";
 
 import { SendForm } from "./send-form";
 
@@ -21,7 +21,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SendPage({ params }: Readonly<{ params: Promise<{ id: string }> }>) {
   const { id } = await params;
   const user = await requireUser(isId(id) ? `/lists/${id}/send` : "/");
-  const list = await getList(user.id, id);
+  // One's own list, or one of the household's.
+  const mine = await getList(user.id, id);
+  const list = mine ?? (await getHouseholdList(user.id, id));
   if (!list) return <NotFound />;
   const locale = await getLocale();
   const { sending: texts, lists } = await getMessages();
@@ -31,7 +33,7 @@ export default async function SendPage({ params }: Readonly<{ params: Promise<{ 
 
   return (
     <>
-      <Link href={`/lists/${list.id}`} className={styles.back}>
+      <Link href={`${mine ? "" : "/household"}/lists/${list.id}`} className={styles.back}>
         {texts.back}
       </Link>
       <h1>{texts.title}</h1>

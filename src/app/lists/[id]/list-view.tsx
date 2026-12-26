@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -25,10 +26,11 @@ import {
   type ItemValues,
 } from "@/lists/item";
 import type { ListState } from "@/lists/state";
+import { caught } from "@/sending/caught";
 
 import { DetailFields, fieldOf, NameField } from "./item-fields";
 
-type Row = {
+export type Row = {
   id: string;
   name: string;
   note: string | null;
@@ -36,8 +38,21 @@ type Row = {
   values: ItemValues;
 };
 
+/** What a household list has on top of one's own. */
+type Household = {
+  id: string;
+  /** Shown for an item instead of its text: the buttons to mark it. */
+  head: (item: Row) => ReactNode;
+  /** Above the items. */
+  progress: ReactNode;
+  /** Below the items. */
+  after: ReactNode;
+};
+
 type Form = {
   listId: string;
+  /** Sent with every form of a household list. */
+  scope: { household?: string };
   action: (formData: FormData) => void;
   pending: boolean;
 };
@@ -69,6 +84,22 @@ const hidden = (fields: Record<string, string>) =>
     <input key={name} type="hidden" name={name} value={value} />
   ));
 
+// On a household list, a call that fails must not replace the page, with what
+// is typed there.
+const sharedListAction = caught<ListState>(listAction, (formData, error) => ({
+  id: Date.now(),
+  intent: sent(formData, "intent") as ListState["intent"],
+  itemId: sent(formData, "itemId"),
+  values: {
+    name: sent(formData, "name"),
+    quantity: sent(formData, "quantity"),
+    unit: sent(formData, "unit"),
+    note: sent(formData, "note"),
+  },
+  key: sent(formData, "key") || randomKey(),
+  error,
+}));
+
 // Not crypto.randomUUID, which only exists on HTTPS and localhost.
 const randomKey = () =>
   asUuid(
@@ -94,13 +125,14 @@ type Said = { id: number; done?: ListState["done"] };
  */
 function AddItem({
   listId,
+  scope,
   listName,
   action,
   state,
   onSend,
   onAnswer,
 }: Readonly<
-  Pick<Form, "listId" | "action"> & {
+  Pick<Form, "listId" | "scope" | "action"> & {
     listName: string;
     state: ListState;
     onSend: () => void;
@@ -214,7 +246,7 @@ function AddItem({
       className={`${styles.form} ${rows.section}`}
     >
       {/* The key is for sending without JavaScript: see keyFor. */}
-      {hidden({ intent: "add", listId, key: answer.key })}
+      {hidden({ intent: "add", listId, ...scope, key: answer.key })}
       <label htmlFor="add-name">{texts.itemName}</label>
       <div className={own.addRow}>
         <NameField
@@ -343,23 +375,41 @@ function RenameInput({ value, error }: Readonly<{ value: string; error: ListStat
 
 function ItemRow({
   listId,
+  scope,
   action,
   pending,
   state,
   item,
   onRemove,
+  shared,
 }: Readonly<
-  Form & { state: ListState; item: Row; onRemove: (form: HTMLFormElement) => void }
+  Form & {
+    state: ListState;
+    item: Row;
+    onRemove: (form: HTMLFormElement) => void;
+    shared?: {
+      head: Household["head"];
+      /** Removed by someone else while its edit form was open. */
+      removed: boolean;
+      onEditing: (open: boolean) => void;
+    };
+  }
 >) {
   const texts = useMessages().lists;
   const answer = useOwnAnswer(state, state.intent === "edit" && state.itemId === item.id);
   // The number of the last saved edit: a new one closes the form.
   const [saved, setSaved] = useState(0);
-  if (answer.done && answer.id !== saved) setSaved(answer.id);
+  // On a household list the open form keeps the values it was opened with, so
+  // that a change by someone else does not disturb it: the last edit wins.
+  const [opened, setOpened] = useState<ItemValues>();
+  if (answer.done && answer.id !== saved) {
+    setSaved(answer.id);
+    setOpened(undefined);
+  }
   const form = useRef<HTMLFormElement>(null);
   const summary = useRef<HTMLElement>(null);
   const id = `item-${item.id}`;
-  const values = answer.error ? answer.values : item.values;
+  const values = answer.error ? answer.values : (opened ?? item.values);
 
   useEffect(() => {
     if (!answer.id) return;
@@ -368,20 +418,52 @@ function ItemRow({
   }, [answer]);
 
   return (
-    <li className={rows.row}>
-      <div id={id}>
-        <p className={rows.name}>
-          <bdi>{item.name}</bdi>
-        </p>
-        {item.amount && <p>{item.amount}</p>}
-        {item.note && (
-          <p className={`${styles.hint} ${own.wrap}`} dir="auto">
-            {item.note}
+    <li className={shared && !shared.removed ? `${rows.row} ${rows.tight}` : rows.row}>
+      {!shared ? (
+        <div id={id}>
+          <p className={rows.name}>
+            <bdi>{item.name}</bdi>
           </p>
-        )}
-      </div>
+          {item.amount && <p>{item.amount}</p>}
+          {item.note && (
+            <p className={`${styles.hint} ${own.wrap}`} dir="auto">
+              {item.note}
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+          <span id={id} hidden>
+            {item.name}
+          </span>
+          {shared.removed ? (
+            <div>
+              <p className={rows.name}>
+                <bdi>{item.name}</bdi>
+              </p>
+              <p role="alert" className={styles.error}>
+                {texts.errors.itemGone}
+              </p>
+            </div>
+          ) : (
+            shared.head(item)
+          )}
+        </>
+      )}
       <div className={rows.actions}>
-        <details key={saved} className={rows.confirm} open={Boolean(answer.error) || undefined}>
+        <details
+          key={saved}
+          className={rows.confirm}
+          open={Boolean(answer.error) || undefined}
+          onToggle={
+            shared &&
+            ((event) => {
+              const { open } = event.currentTarget;
+              setOpened((now) => (open ? (now ?? item.values) : undefined));
+              shared.onEditing(open);
+            })
+          }
+        >
           <summary
             ref={summary}
             id={`edit-${item.id}`}
@@ -391,7 +473,7 @@ function ItemRow({
             {texts.edit}
           </summary>
           <form ref={form} action={action} className={`${styles.form} ${rows.question}`}>
-            {hidden({ intent: "edit", listId, itemId: item.id })}
+            {hidden({ intent: "edit", listId, ...scope, itemId: item.id })}
             <div className={own.fields}>
               <EditFields id={id} values={values} error={answer.error} version={answer.id} />
               {answer.error && (
@@ -405,17 +487,19 @@ function ItemRow({
             </div>
           </form>
         </details>
-        <form action={action} onSubmit={(event) => onRemove(event.currentTarget)}>
-          {hidden({ intent: "remove", listId, itemId: item.id })}
-          <button
-            type="submit"
-            className={`${styles.secondary} ${rows.danger}`}
-            disabled={pending}
-            aria-describedby={id}
-          >
-            {texts.remove}
-          </button>
-        </form>
+        {!shared?.removed && (
+          <form action={action} onSubmit={(event) => onRemove(event.currentTarget)}>
+            {hidden({ intent: "remove", listId, ...scope, itemId: item.id })}
+            <button
+              type="submit"
+              className={`${styles.secondary} ${rows.danger}`}
+              disabled={pending}
+              aria-describedby={id}
+            >
+              {texts.remove}
+            </button>
+          </form>
+        )}
       </div>
     </li>
   );
@@ -423,12 +507,14 @@ function ItemRow({
 
 function ListSettings({
   listId,
+  scope,
   action,
   pending,
   state,
   name,
 }: Readonly<Form & { state: ListState; name: string }>) {
-  const texts = useMessages().lists;
+  const messages = useMessages();
+  const texts = messages.lists;
   const renamed = useOwnAnswer(state, state.intent === "rename");
   const deleted = useOwnAnswer(state, state.intent === "deleteList");
   // The number of the last successful rename: a new one closes the form.
@@ -450,7 +536,7 @@ function ListSettings({
           {texts.rename}
         </summary>
         <form ref={form} action={action} className={`${styles.form} ${rows.question}`}>
-          {hidden({ intent: "rename", listId })}
+          {hidden({ intent: "rename", listId, ...scope })}
           <div className={own.fields}>
             <label htmlFor="rename">{texts.renameLabel}</label>
             <RenameInput
@@ -471,14 +557,14 @@ function ListSettings({
       <details className={rows.confirm} open={Boolean(deleted.error) || undefined}>
         <summary className={`${styles.secondary} ${rows.danger}`}>{texts.delete}</summary>
         <div className={rows.question}>
-          <p>{texts.deleteQuestion}</p>
+          <p>{scope.household ? messages.household.deleteListQuestion : texts.deleteQuestion}</p>
           {deleted.error && (
             <p className={styles.error} role="alert">
               <span key={deleted.id}>{texts.errors[deleted.error]}</span>
             </p>
           )}
           <form action={action}>
-            {hidden({ intent: "deleteList", listId })}
+            {hidden({ intent: "deleteList", listId, ...scope })}
             <button
               type="submit"
               className={`${styles.secondary} ${rows.danger}`}
@@ -498,14 +584,37 @@ export function ListView({
   name,
   newKey,
   items,
-}: Readonly<{ listId: string; name: string; newKey: string; items: Row[] }>) {
+  household,
+}: Readonly<{
+  listId: string;
+  name: string;
+  newKey: string;
+  items: Row[];
+  household?: Household;
+}>) {
   const texts = useMessages().lists;
-  const [state, action, pending] = useActionState(listAction, {
+  const [state, action, pending] = useActionState(household ? sharedListAction : listAction, {
     id: 0,
     values: emptyItem,
     key: newKey,
   } satisfies ListState);
-  const form = { listId, action, pending, state };
+  const scope = household ? { household: household.id } : {};
+  const form = { listId, scope, action, pending, state };
+
+  // Items of a household list whose edit form is open, kept in their place if
+  // someone else removes them: what is typed there is not lost without a word.
+  const [editing, setEditing] = useState<Record<string, { item: Row; index: number }>>({});
+  const setOpen = (item: Row, index: number, open: boolean) =>
+    setEditing((now) => {
+      const next = { ...now };
+      if (open) next[item.id] = { item, index };
+      else delete next[item.id];
+      return next;
+    });
+  const listed = [...items];
+  for (const { item, index } of Object.values(editing).sort((a, b) => a.index - b.index)) {
+    if (!items.some((other) => other.id === item.id)) listed.splice(index, 0, item);
+  }
 
   // The latest answer, unless an item has been added since.
   const [said, setSaid] = useState<Said>(state);
@@ -513,6 +622,15 @@ export function ListView({
   if (state.id !== seen) {
     setSeen(state.id);
     setSaid(state);
+    // Saved, or gone for good: nothing is left to keep it for.
+    const { intent, itemId, done, error } = state;
+    if ((intent === "edit" || intent === "remove") && itemId && (done || error === "itemGone")) {
+      setEditing((now) => {
+        const next = { ...now };
+        delete next[itemId];
+        return next;
+      });
+    }
   }
 
   // Errors that no form can show: a removal, or a row that is gone.
@@ -556,24 +674,34 @@ export function ListView({
             {texts.errors[error]}
           </p>
         )}
-        {items.length === 0 ? (
+        {household?.progress}
+        {listed.length === 0 ? (
           <p className={styles.hint}>{texts.noItems}</p>
         ) : (
           <ul className={rows.list}>
-            {items.map((item, index) => (
+            {listed.map((item, index) => (
               <ItemRow
                 key={item.id}
                 {...form}
                 item={item}
+                shared={
+                  household && {
+                    head: household.head,
+                    removed: !items.some((other) => other.id === item.id),
+                    onEditing: (open) => setOpen(item, index, open),
+                  }
+                }
                 onRemove={(sentForm) => {
                   removal.current = sentForm;
-                  neighbour.current = (items[index + 1] ?? items[index - 1])?.id;
+                  neighbour.current = (listed[index + 1] ?? listed[index - 1])?.id;
                 }}
               />
             ))}
           </ul>
         )}
       </section>
+
+      {household?.after}
 
       <ListSettings {...form} name={name} />
     </>
