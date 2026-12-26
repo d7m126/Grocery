@@ -73,7 +73,9 @@ The app reads its settings from the environment:
 | Setting | Meaning |
 | --- | --- |
 | `DATABASE_URL` | The database address |
-| `AUTH_SECRET` | At least 32 random characters. Sign-in does not work without it |
+| `SIGN_IN_MODE` | Optional: `code` (default) or `firebase`, see below |
+| `FIREBASE_PROJECT_ID` | The Firebase project, for `firebase` mode |
+| `AUTH_SECRET` | At least 32 random characters. Sign-in with our own codes does not work without it |
 | `SMS_PROVIDER` | How codes are sent. Only `console` exists so far |
 | `SMS_LIMIT_PER_IP_PER_HOUR` | Optional, default 20 |
 | `SMS_LIMIT_GLOBAL_PER_HOUR` | Optional, default 100 |
@@ -120,6 +122,31 @@ Pages and actions that need a signed-in user call `requireUser()` from
 `src/auth/session.ts` with their own path, so that people come back to them after
 signing in. It also asks new users for their name first, so the user it returns
 always has one.
+
+### Firebase (not finished)
+
+With `SIGN_IN_MODE=firebase`, Firebase Phone Authentication is to send and check
+the SMS codes, and our own codes are off: the limits above do not apply, and
+`SMS_PROVIDER` is not used. The sign-in page cannot use Firebase yet, so do not
+turn this on: nobody could sign in.
+
+What exists is the server's check. `firebaseSignInAction()` in
+`src/auth/actions.ts` takes a Firebase ID token and starts our own session, for
+the account with that phone number. It accepts a token only if Google signed it
+for the project in `FIREBASE_PROJECT_ID`, the person signed in by phone in the
+last 5 minutes, and the number is a Saudi (+966) mobile. No service account or
+other key is needed; the server fetches Google's public keys from
+`www.googleapis.com`. Tokens of the Auth emulator are refused.
+
+A token can be used more than once in those 5 minutes. The server does not ask
+Firebase whether an account was disabled or signed out there.
+
+Accounts with a number that is not Saudi cannot sign in in this mode.
+
+**Warning:** Firebase "phone numbers for testing", which have a fixed code, are
+accepted by the app like real ones, so anyone who knows the code can sign in to
+that number's account. In the production project use none, or only numbers that
+belong to nobody.
 
 ## Contacts
 

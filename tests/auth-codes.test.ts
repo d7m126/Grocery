@@ -511,3 +511,62 @@ describe("sign-in action", () => {
     });
   });
 });
+
+describe("sign-in modes", () => {
+  const initial: SignInState = { id: 0, step: "code", country: "SA", phone: "", waitSeconds: 0 };
+
+  const submit = (intent: string, phone: string, code = "") => {
+    const data = new FormData();
+    for (const [name, value] of Object.entries({
+      intent,
+      phone,
+      code,
+      step: "code",
+      country: "SA",
+      next: "/",
+    })) {
+      data.set(name, value);
+    }
+    return signInAction(initial, data);
+  };
+
+  it.each(["firebase", " firebase ", "firebse", "Code"])(
+    "neither send nor accept own codes with SIGN_IN_MODE %j",
+    async (mode) => {
+      const phone = randomPhone();
+      const code = await send(phone);
+      const before = await rows(phone);
+      const other = randomPhone();
+      log.mockClear();
+      vi.stubEnv("SIGN_IN_MODE", mode);
+
+      for (const intent of ["send", "resend", ""]) {
+        expect(await submit(intent, other)).toMatchObject({ step: "phone", error: "unavailable" });
+      }
+      expect(await submit("verify", phone, code)).toMatchObject({
+        step: "phone",
+        error: "unavailable",
+      });
+      expect((await submit("change", phone)).error).toBeUndefined();
+
+      expect(log).not.toHaveBeenCalled(); // The console provider sent nothing.
+      expect(await rows(other)).toEqual([]);
+      expect(await rows(phone)).toEqual(before); // Not used, no attempt counted.
+      expect(request.jar.size).toBe(0);
+      expect(await getPrisma().user.count({ where: { phone } })).toBe(0);
+      expect(printed()).not.toContain(phone.slice(1));
+      expect(printed()).not.toContain(code);
+    },
+  );
+
+  it.each([undefined, "", "code"])("send and accept own codes with %j", async (mode) => {
+    vi.stubEnv("SIGN_IN_MODE", mode);
+    const phone = randomPhone();
+
+    expect(await submit("send", phone)).toMatchObject({ step: "code", sent: true });
+    const code = /: (\d{6})$/.exec(log.mock.calls[0][0] as string)![1];
+    await expect(submit("verify", phone, code)).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(request.jar.get("session")).toBeDefined();
+  });
+});

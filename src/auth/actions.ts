@@ -6,13 +6,14 @@ import { redirect } from "next/navigation";
 import { getMessages } from "@/i18n/server";
 
 import { clientIp } from "./client-ip";
-import { CODE_LENGTH, requestCode, verifyCode } from "./codes";
-import { trustedProxyHops } from "./config";
+import { CODE_LENGTH, requestCode, userForPhone, verifyCode } from "./codes";
+import { signInMode, trustedProxyHops } from "./config";
 import { toAsciiDigits } from "./digits";
+import { verifyFirebaseToken } from "./firebase";
 import { parseMobile, toCountry } from "./phone";
 import { safeReturnPath } from "./return-path";
 import { endSession, startSession } from "./session";
-import type { SignInState } from "./sign-in-state";
+import type { FirebaseSignInResult, SignInState } from "./sign-in-state";
 
 const text = (formData: FormData, name: string) => {
   const value = formData.get(name);
@@ -31,6 +32,12 @@ export async function signInAction(
   const state: SignInState = { id: Date.now(), step, country, phone: input, waitSeconds: 0 };
 
   if (intent === "change") return { ...state, step: "phone" };
+
+  // In Firebase mode no code of our own is sent or accepted.
+  if (signInMode() !== "code") {
+    console.error("Own sign-in codes are off: SIGN_IN_MODE is not code.");
+    return { ...state, step: "phone", error: "unavailable" };
+  }
 
   const phone = parseMobile(input, country);
   if (!phone) return { ...state, step: "phone", error: "invalidPhone" };
@@ -71,6 +78,28 @@ export async function signInAction(
 
   // Outside the try: redirect works by throwing.
   redirect(safeReturnPath(formData.get("next")));
+}
+
+/**
+ * Signs in with the ID token that Firebase gives the browser after it has
+ * checked the SMS code. Returns only if that fails.
+ */
+export async function firebaseSignInAction(
+  token: unknown,
+  next: unknown,
+): Promise<FirebaseSignInResult> {
+  try {
+    const result = await verifyFirebaseToken(token);
+    if (!result.ok) return { error: result.error };
+
+    await startSession(await userForPhone(result.phone));
+  } catch (error) {
+    // Only the name: a database error's text could hold the number.
+    console.error("Sign-in failed:", error instanceof Error ? error.name : "unknown error");
+    return { error: "unavailable" };
+  }
+
+  redirect(safeReturnPath(next));
 }
 
 export async function signOut() {

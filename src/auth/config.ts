@@ -14,6 +14,29 @@ export function getAuthSecret(): string {
   return secret;
 }
 
+export type SignInMode = "code" | "firebase";
+
+/**
+ * Which way of signing in is on: our own codes (the default) or Firebase. Only
+ * one at a time. Null if the setting is wrong: then neither works.
+ */
+export function signInMode(): SignInMode | null {
+  const value = process.env.SIGN_IN_MODE?.trim();
+  if (!value) return "code";
+  if (value === "code" || value === "firebase") return value;
+  console.error('SIGN_IN_MODE must be "code" or "firebase". Nobody can sign in. See README.md.');
+  return null;
+}
+
+/** The Firebase project whose tokens are accepted. */
+export function getFirebaseProjectId(): string {
+  const id = process.env.FIREBASE_PROJECT_ID?.trim() ?? "";
+  if (!/^[a-z0-9-]+$/.test(id)) {
+    throw new Error("FIREBASE_PROJECT_ID is not set or is not a project ID. See README.md.");
+  }
+  return id;
+}
+
 function wholeNumber(name: string, fallback: number): number {
   const value = process.env[name]?.trim();
   if (!value) return fallback;

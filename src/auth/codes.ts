@@ -54,6 +54,28 @@ async function wrongGuesses(tx: Prisma.TransactionClient, phone: string, now: nu
   return _sum.failedAttempts ?? 0;
 }
 
+/** The account of a number, made on its first sign-in. Call under the phone lock. */
+async function findOrCreateUser(tx: Prisma.TransactionClient, phone: string): Promise<string> {
+  const { id } = await tx.user.upsert({
+    where: { phone },
+    create: { phone },
+    update: {},
+    select: { id: true },
+  });
+  return id;
+}
+
+/** The account of a number that was proven without our own codes. */
+export async function userForPhone(phone: string): Promise<string> {
+  const id = await getPrisma().$transaction(async (tx) => {
+    await lockPhone(tx, phone);
+    return findOrCreateUser(tx, phone);
+  }, transactionOptions);
+  // No codes are created here, so this is where expired sessions are removed.
+  await removeExpired();
+  return id;
+}
+
 /** Creates a code and sends it, if every limit allows. */
 export async function requestCode({
   phone,
@@ -206,17 +228,11 @@ export async function verifyCode(phone: string, code: string): Promise<VerifyRes
       where: { id: current.id },
       data: { usedAt: new Date(now) },
     });
-    const { id } = await tx.user.upsert({
-      where: { phone },
-      create: { phone },
-      update: {},
-      select: { id: true },
-    });
-    return { ok: true, userId: id };
+    return { ok: true, userId: await findOrCreateUser(tx, phone) };
   }, transactionOptions);
 }
 
-/** Simple cleanup, run whenever a code is created. */
+/** Simple cleanup, run on sending a code and on signing in with Firebase. */
 async function removeExpired(): Promise<void> {
   try {
     const now = Date.now();

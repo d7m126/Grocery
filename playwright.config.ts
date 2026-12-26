@@ -33,6 +33,7 @@ export default defineConfig({
       PORT: String(port),
       AUTH_SECRET: "test-only-secret-not-for-real-use-0123456789",
       SMS_PROVIDER: "console",
+      SIGN_IN_MODE: "code",
       // Every test signs in from the same address.
       SMS_LIMIT_PER_IP_PER_HOUR: "10000",
       SMS_LIMIT_GLOBAL_PER_HOUR: "10000",

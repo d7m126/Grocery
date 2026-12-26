@@ -20,6 +20,7 @@ export default defineConfig({
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
       AUTH_SECRET: "test-only-secret-not-for-real-use-0123456789",
       SMS_PROVIDER: "console",
+      SIGN_IN_MODE: "code",
     },
   },
 });
