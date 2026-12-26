@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
+import { formatCount } from "../src/lists/format";
 import { lowContrastTexts, query, setLocale, signIn, type Locale } from "./helpers";
 
 // Long names without spaces are the worst case for a narrow screen.
@@ -133,13 +134,17 @@ for (const locale of ["en", "ar"] as const) {
       await expect(main(b.page)).toContainText(d.note);
       await expect(main(b.page).getByRole("textbox")).toHaveCount(0);
       expect(await b.page.content()).not.toContain(d.c);
-      await expect(currentTab(b.page)).toHaveText(d.m.inbox.title);
+      // The tab also shows how many lists wait for an answer.
+      const waiting = formatCount(locale, 1, d.m.badges.inbox);
+      await expect(currentTab(b.page)).toContainText(d.m.inbox.title);
+      await expect(currentTab(b.page)).toHaveAccessibleName(`${d.m.inbox.title}${locale === "ar" ? "،" : ","} ${waiting}`);
       await expectLayout(b.page, locale);
 
       await button(b.page, t.accept).click();
       await expect(status(b.page)).toHaveText(t.done.accepted);
       await expect(status(b.page)).toBeFocused();
       await expect(button(b.page, t.decline)).toHaveCount(0);
+      await expect(currentTab(b.page)).toHaveText(d.m.inbox.title);
       await expectLayout(b.page, locale);
 
       await c.page.goto("/inbox");

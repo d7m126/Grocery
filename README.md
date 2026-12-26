@@ -4,8 +4,8 @@ A mobile web app for sending grocery lists to your contacts and sharing lists
 with your household. So far it has the basic layout in English and Arabic and a
 database connection, you can sign in with your phone number, set your name,
 manage your contacts, make grocery lists, send them to your contacts, shop
-from the ones you get and share lists with your household. The other features
-come later.
+from the ones you get, share lists with your household and add the app to your
+home screen. The other features come later.
 
 Built with Next.js, React, TypeScript, Prisma and PostgreSQL.
 
@@ -179,6 +179,27 @@ changes as those of sent lists do. Household lists are rows of the same tables
 as one's own, changed through the same functions in `src/lists/lists.ts` under a
 lock of the household, which also checks the membership. The rest is in
 `src/household/`.
+
+## Alerts and the home screen
+
+The tabs show how many received lists (Inbox), household invitations
+(Household) and contact requests (Profile) wait for an answer. They go away by
+answering, not by looking. There are no push notifications. A visible page asks
+for the numbers about every 20 seconds at `/api/badges`; pages that already ask
+for changes get them with those requests instead (the `x-waiting` header). The
+code is in `src/alerts/`.
+
+The app can be added to the home screen, from Profile or the browser's menu; this
+needs HTTPS. The manifest is at `/manifest?lang=en` or `ar`, and there is no
+service worker, so nothing works offline. The icons are `src/app/icon.svg` and
+the PNG and ICO files made from it, in `src/app/` and `public/icons/`.
+
+## Unsaved changes
+
+Items and marks that could not be saved are kept in the open page (not after it
+is reloaded), also while signed out, for the same user. They are dropped on
+signing out, which asks first, and when someone else signs in. Signing out goes
+to `/api/sign-out`, so that it does not wait behind items still being added.
 
 ## Languages and texts
 

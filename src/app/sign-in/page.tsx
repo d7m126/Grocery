@@ -16,10 +16,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SignInPage({
   searchParams,
 }: Readonly<{ searchParams: Promise<{ next?: string | string[] }> }>) {
-  if (await getCurrentUser()) redirect("/");
+  const next = safeReturnPath((await searchParams).next);
+  if (await getCurrentUser()) redirect(next);
 
   const { signIn } = await getMessages();
-  const { next } = await searchParams;
 
   return (
     <>
@@ -27,7 +27,7 @@ export default async function SignInPage({
       <SignInForm
         countries={countryOptions(await getLocale())}
         defaultCountry={defaultCountry}
-        next={safeReturnPath(next)}
+        next={next}
       />
     </>
   );

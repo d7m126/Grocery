@@ -4,6 +4,7 @@ import { requireUser } from "@/auth/session";
 import { EmptyState } from "@/components/empty-state";
 import { ListsIcon } from "@/components/icons";
 import { ListCards } from "@/components/list-cards";
+import { PageOwner } from "@/components/page-owner";
 import { getMessages } from "@/i18n/server";
 import { listLists } from "@/lists/lists";
 
@@ -17,6 +18,7 @@ export default async function ListsPage() {
 
   return (
     <>
+      <PageOwner userId={user.id} />
       <h1>{texts.title}</h1>
       <NewListForm newKey={randomUUID()} />
       {lists.length === 0 ? (

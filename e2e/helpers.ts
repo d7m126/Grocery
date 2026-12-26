@@ -68,6 +68,26 @@ export async function setCode(phone: string, code: string) {
   if (rows.length !== 1) throw new Error(`Expected one current code, found ${rows.length}`);
 }
 
+/**
+ * Signs in on the sign-in page that is shown, without loading it again, so that
+ * what the open page keeps survives. `texts` are those of the page's language.
+ */
+export async function signInOnPage(
+  page: Page,
+  phone: string,
+  texts: { phone: string; sendCode: string; code: string; verify: string },
+) {
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("textbox", { name: texts.phone, exact: true }).fill(`0${phone.slice(4)}`);
+  await page.getByRole("button", { name: texts.sendCode, exact: true }).click();
+  const code = page.getByRole("textbox", { name: texts.code, exact: true });
+  await code.waitFor();
+  await setCode(phone, "424242");
+  await code.fill("424242");
+  await page.getByRole("button", { name: texts.verify, exact: true }).click();
+  await page.waitForURL((url) => url.pathname !== "/sign-in");
+}
+
 /** Saves the language choice, as the language switch would. */
 export async function setLocale(context: BrowserContext, baseURL: string, locale: string) {
   await context.addCookies([{ name: "locale", value: locale, url: baseURL }]);

@@ -40,3 +40,19 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+.install h2 {
+  margin-block: 0 var(--space-2);
+  font-size: 1.125rem;
+}
+
+.install p {
+  margin-block: 0 var(--space-2);
+}
+
+/* Also without JavaScript. */
+@media (display-mode: standalone) {
+  .install {
+    display: none;
+  }
+}

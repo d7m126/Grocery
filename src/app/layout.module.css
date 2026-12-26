@@ -6,6 +6,15 @@
   padding-block-start: env(safe-area-inset-top);
 }
 
+/* Large text on a narrow screen: the header and the tabs would leave little
+   room, so the header scrolls away. The em here is the text size set in the
+   browser. */
+@media (max-width: 18em) {
+  .header {
+    position: static;
+  }
+}
+
 .headerContent,
 .main {
   inline-size: 100%;
@@ -21,6 +30,8 @@
 
 .headerContent {
   display: flex;
+  /* With large text the button goes under the name. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -36,6 +47,11 @@
 .main {
   flex: 1;
   padding-block: var(--space-4);
+}
+
+/* Without the tabs, the page reaches the bottom of the screen. */
+.main:not(:has(~ nav)) {
+  padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
 }
 
 .main h1 {

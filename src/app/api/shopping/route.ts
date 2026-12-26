@@ -11,12 +11,14 @@ import { getShopping, markItem } from "@/sending/shopping";
 export function GET(request: NextRequest) {
   const side = request.nextUrl.searchParams.get("view") === "sent" ? "sent" : "inbox";
   const id = request.nextUrl.searchParams.get("id");
-  return signedIn(async (userId) =>
-    answer(
-      id === null
-        ? { stamp: await viewStamp(userId, side) }
-        : { list: await getShopping(userId, id, side) },
-    ),
+  return signedIn(
+    async (userId) =>
+      answer(
+        id === null
+          ? { stamp: await viewStamp(userId, side) }
+          : { list: await getShopping(userId, id, side) },
+      ),
+    request,
   );
 }
 

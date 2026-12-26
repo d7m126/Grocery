@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
 } from "react";
@@ -17,10 +18,11 @@ import { emptyItem } from "@/lists/item";
 import type { ListState } from "@/lists/state";
 
 import own from "./pending-adds.module.css";
-import { useLeaveWarning, useOwner } from "./unsaved";
+import { confirmed, useLayoutUser, useLeaveWarning, useMine, type Owned } from "./unsaved";
 
 // Items being added are kept here, above the pages, so that one that fails is
-// still reported after the user has gone to another page. Only in memory.
+// still reported after the user has gone to another page, or has had to sign in
+// again. Only in memory.
 
 /** An item that was not added, kept until it is sent again or dismissed. */
 export type Failed = {
@@ -34,13 +36,13 @@ export type Failed = {
   inForm?: boolean;
 };
 
-type Store = {
-  /** Whose items these are. Undefined: not known yet. */
-  owner: string | null | undefined;
+type Store = Owned & {
   /** The keys of the items that are on their way. */
   pending: string[];
   failed: Failed[];
 };
+
+const empty = (): Store => ({ pending: [], failed: [] });
 
 type Answer = { id: number; done?: ListState["done"]; error?: ListState["error"] };
 
@@ -71,21 +73,37 @@ async function sendItem(data: FormData): Promise<Answer | undefined> {
 
 function useStore(userId: string | null | undefined) {
   const router = useRouter();
-  const [store, setStore] = useState<Store>({ owner: userId, pending: [], failed: [] });
+  const [store, setStore] = useState<Store>(() => ({
+    ...empty(),
+    owner: userId ?? undefined,
+    viewer: userId,
+  }));
   // The list whose page is shown: it lists its own failed items.
   const [shown, setShown] = useState<string>();
+  // The form keys that items have been sent with.
+  const used = useRef(new Set<string>());
 
-  const owner = useOwner(userId, store.owner);
-  if (owner !== store.owner) {
-    // Learning who it is, after a check that failed, is not a change of user.
-    const same = store.owner === undefined && owner;
-    setStore(same ? { ...store, owner } : { owner, pending: [], failed: [] });
-  }
+  useLayoutUser(userId, setStore, empty);
+  const mine = useMine(store);
+  const { owner } = store;
 
   const actions = useMemo(() => {
     const change = (update: (failed: Failed[]) => Failed[]) =>
       setStore((now) => ({ ...now, failed: update(now.failed) }));
     return {
+      /** The page at `path` has checked that this user is signed in. */
+      confirm: (userId: string, path: string) =>
+        setStore((now) => confirmed(now, userId, path, empty)),
+      /** That page is gone. */
+      release: () => setStore((now) => ({ ...now, path: undefined })),
+      /** For signing out. */
+      forget: () => setStore(empty()),
+      /** Whether no item has been sent with `key` yet; from now on one has. */
+      claimKey: (key: string) => {
+        if (used.current.has(key)) return false;
+        used.current.add(key);
+        return true;
+      },
       dismiss: (key: string) => change((failed) => failed.filter((item) => item.key !== key)),
       hold: (key: string) =>
         change((failed) =>
@@ -123,9 +141,9 @@ function useStore(userId: string | null | undefined) {
     setStore((now) => {
       // Forgotten meanwhile.
       if (!now.pending.includes(key)) return now;
-      // Not signed in as before.
-      if (!answer) return { ...now, pending: [], failed: [] };
-      const { id, error } = answer;
+      // Not signed in as before: kept until its owner is back, or forgotten if
+      // someone else has signed in.
+      const { id, error } = answer ?? { id: Date.now(), error: "signedOut" as const };
       return {
         ...now,
         pending: now.pending.filter((other) => other !== key),
@@ -139,7 +157,16 @@ function useStore(userId: string | null | undefined) {
     return answer;
   };
 
-  return { ...actions, send, shown, failed: store.failed, pending: store.pending.length };
+  return {
+    ...actions,
+    send,
+    shown,
+    // Only the viewer's own.
+    failed: mine ? store.failed : [],
+    pending: mine ? store.pending.length : 0,
+    /** Whether anything is kept, whoever's it is. */
+    waiting: store.pending.length > 0 || store.failed.length > 0,
+  };
 }
 
 const Context = createContext<ReturnType<typeof useStore> | null>(null);
@@ -152,7 +179,7 @@ export function PendingAdds({
 }: Readonly<{ userId: string | null | undefined; children: React.ReactNode }>) {
   const store = useStore(userId);
 
-  useLeaveWarning(store.pending > 0 || store.failed.length > 0);
+  useLeaveWarning(store.waiting);
 
   return <Context value={store}>{children}</Context>;
 }

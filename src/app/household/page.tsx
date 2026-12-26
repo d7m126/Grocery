@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/empty-state";
 import { HouseholdIcon } from "@/components/icons";
 import { ListCards } from "@/components/list-cards";
 import { LiveStamp } from "@/components/live";
+import { PageOwner } from "@/components/page-owner";
 import { householdOverview } from "@/household/household";
 import { getMessages } from "@/i18n/server";
 
@@ -25,6 +26,7 @@ export default async function HouseholdPage() {
 
   return (
     <>
+      <PageOwner userId={user.id} />
       <h1>{texts.title}</h1>
       <LiveStamp url="/api/household" stamp={stamp} />
       <HouseholdView

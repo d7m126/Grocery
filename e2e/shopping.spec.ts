@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
 import { formatCount, formatNumber } from "../src/lists/format";
-import { lowContrastTexts, query, setLocale, signIn, tokenHash, type Locale } from "./helpers";
+import { lowContrastTexts, query, setLocale, signIn, signInOnPage, tokenHash, type Locale } from "./helpers";
 
 // Long names without spaces are the worst case for a narrow screen.
 const data = {
@@ -400,8 +400,15 @@ test("failed marks are forgotten on signing out and when someone else is signed 
   await query('DELETE FROM "Session" WHERE "userId" = $1', [b.userId]);
   await navigate(b.page, en.lists.title);
   await expect(b.page).toHaveURL(/\/sign-in/);
+  // The mark is kept for its owner: not shown to whoever is here, only said.
   await expect(failedNotice(b.page)).toHaveCount(0);
-  await expect.poll(() => warnsOnLeave(b.page)).toBe(false);
+  await expect(b.page.getByRole("status").filter({ hasText: en.signIn.unsaved })).toBeVisible();
+  await expect(b.page.locator("body")).not.toContainText(data.en.list);
+  await expect.poll(() => warnsOnLeave(b.page)).toBe(true);
+  await signInOnPage(b.page, b.phone, en.signIn);
+  await expect(b.page).toHaveURL(`${baseURL}/`);
+  await expect(failedNotice(b.page)).toContainText(data.en.list);
+  await expect.poll(() => warnsOnLeave(b.page)).toBe(true);
   await close();
 });
 

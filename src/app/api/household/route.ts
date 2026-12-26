@@ -21,7 +21,7 @@ export function GET(request: NextRequest) {
         ),
       },
     });
-  });
+  }, request);
 }
 
 /** Marks an item. */

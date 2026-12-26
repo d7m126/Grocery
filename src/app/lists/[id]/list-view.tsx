@@ -191,18 +191,19 @@ function AddItem({
   };
 
   // Decided on sending, never on showing the page: Back and Forward bring a page
-  // back as it was, and two different items must not share a key. Only the very
-  // item that was put back into the form keeps its own.
+  // back as it was, and two different items must not share a key. The first item
+  // takes the one the form was rendered with, which a tap before the page was
+  // interactive has sent too, so that the same item is added once. Later ones
+  // get their own, except the very item that was put back into the form.
   const keyFor = (data: FormData) => {
-    const isSame = (value: (name: (typeof ITEM_FIELDS)[number]) => string) =>
-      ITEM_FIELDS.every((name) => sent(data, name) === value(name));
     const held = adds.failed.find(
-      (item) => item.listId === listId && item.inForm && isSame((name) => sent(item.data, name)),
+      (item) =>
+        item.listId === listId &&
+        item.inForm &&
+        ITEM_FIELDS.every((name) => sent(data, name) === sent(item.data, name)),
     );
     if (held) return held.key;
-    // Put back by the page itself, when it was sent before JavaScript had loaded.
-    if (!latest && answer.error && isSame((name) => answer.values[name])) return answer.key;
-    return randomKey();
+    return adds.claimKey(answer.key) ? answer.key : randomKey();
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -245,7 +246,7 @@ function AddItem({
       }}
       className={`${styles.form} ${rows.section}`}
     >
-      {/* The key is for sending without JavaScript: see keyFor. */}
+      {/* The key is for sending without JavaScript, and see keyFor. */}
       {hidden({ intent: "add", listId, ...scope, key: answer.key })}
       <label htmlFor="add-name">{texts.itemName}</label>
       <div className={own.addRow}>

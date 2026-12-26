@@ -1,6 +1,8 @@
 // What the addresses that open pages call in the background share.
 import { NextResponse, type NextRequest } from "next/server";
 
+import { waitingCounts } from "@/alerts/counts";
+import { COUNTS_HEADER, writeCounts } from "@/alerts/header";
 import { getCurrentUser } from "@/auth/session";
 import { isId } from "@/lists/lists";
 
@@ -10,11 +12,28 @@ const MAX_BODY_BYTES = 2048;
 export const answer = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-export async function signedIn(work: (userId: string) => Promise<NextResponse>) {
+/**
+ * Answers for the signed-in user with what `work` returns. When `request` asks
+ * for them, the counts for the tabs come along, so that a page that already asks
+ * for changes does not ask twice.
+ */
+export async function signedIn(
+  work: (userId: string, user: { id: string; phone: string }) => Promise<NextResponse>,
+  request?: NextRequest,
+) {
   try {
     const user = await getCurrentUser();
     if (!user || user.name === null) return answer({}, 401);
-    return await work(user.id);
+    const response = await work(user.id, user);
+    if (request?.headers.has(COUNTS_HEADER)) {
+      // Without them the answer is still good.
+      try {
+        response.headers.set(COUNTS_HEADER, writeCounts(await waitingCounts(user)));
+      } catch (error) {
+        console.error("Counting for the tabs failed:", error);
+      }
+    }
+    return response;
   } catch (error) {
     console.error("A background request failed:", error);
     return answer({}, 503);
@@ -72,6 +91,8 @@ export async function markRequest(
     const body = (parse(text) ?? {}) as Record<string, unknown>;
     const { listId, itemId, client, seq } = body;
     const value = body.mark;
+    // Whose tap it was. Someone else may have signed in since.
+    if (typeof body.owner === "string" && body.owner !== userId) return answer({}, 401);
     if (
       typeof listId !== "string" ||
       typeof itemId !== "string" ||

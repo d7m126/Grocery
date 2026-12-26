@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#126b41"/>
+  <!-- A shopping bag with a tick. -->
+  <path d="M188 196v-36a68 68 0 0 1 136 0v36" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round"/>
+  <path d="M141 188h230l18 194a26 26 0 0 1-26 29H149a26 26 0 0 1-26-29z" fill="#fff"/>
+  <path d="M195 297l43 43 81-84" fill="none" stroke="#126b41" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

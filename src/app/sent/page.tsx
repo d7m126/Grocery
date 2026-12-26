@@ -4,6 +4,7 @@ import { requireUser } from "@/auth/session";
 import { EmptyState } from "@/components/empty-state";
 import { LiveView } from "@/components/live";
 import { InboxIcon } from "@/components/icons";
+import { PageOwner } from "@/components/page-owner";
 import { SentCards, SentHeader } from "@/components/sent-overview";
 import { getMessages } from "@/i18n/server";
 import { listSent, viewStamp } from "@/sending/sent";
@@ -23,6 +24,7 @@ export default async function SentListsPage({
 
   return (
     <>
+      <PageOwner userId={user.id} />
       <h1>{texts.sentTitle}</h1>
       <LiveView view="sent" stamp={stamp} />
       <SentHeader current="/sent" note={(await searchParams).note} />

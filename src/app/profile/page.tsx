@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { signOut } from "@/auth/actions";
 import { formatPhone } from "@/auth/phone";
 import { requireUser } from "@/auth/session";
+import { InstallApp } from "@/components/install-app";
 import { NameForm } from "@/components/name-form";
+import { PageOwner } from "@/components/page-owner";
+import { SignOut } from "@/components/sign-out";
 import { getMessages } from "@/i18n/server";
 
 import styles from "./page.module.css";
@@ -14,11 +16,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProfilePage() {
-  const { phone, name } = await requireUser("/profile");
+  const { id, phone, name } = await requireUser("/profile");
   const { profile } = await getMessages();
 
   return (
     <>
+      <PageOwner userId={id} />
       <h1>{profile.title}</h1>
       <div className={styles.card}>
         <NameForm name={name} />
@@ -32,11 +35,8 @@ export default async function ProfilePage() {
           <bdi dir="ltr">{formatPhone(phone)}</bdi>
         </p>
       </div>
-      <form action={signOut}>
-        <button type="submit" className={styles.signOut}>
-          {profile.signOut}
-        </button>
-      </form>
+      <InstallApp />
+      <SignOut />
     </>
   );
 }

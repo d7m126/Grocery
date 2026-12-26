@@ -28,6 +28,13 @@ html:has(.notice) {
   scroll-padding-block-start: calc(40dvh + 5rem);
 }
 
+/* With large text on a narrow screen the header scrolls away. */
+@media (max-width: 18em) {
+  html:has(.notice) {
+    scroll-padding-block-start: var(--space-2);
+  }
+}
+
 .link {
   display: inline-block;
   min-block-size: var(--touch-size);

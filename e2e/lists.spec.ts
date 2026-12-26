@@ -1123,10 +1123,18 @@ for (const locale of ["en", "ar"] as const) {
       await openTab(page, locale, "profile");
       await page.evaluate(() => Object.assign(window, { kept: true }));
 
+      // It asks first, and does not wait for the add that is on its way.
       await button(page, d.m.profile.signOut).click();
-      await (await nextAction()).continue();
+      await expect(alert(page)).toContainText(d.m.profile.unsaved);
+      await button(page, d.m.profile.signOutAnyway).click();
       await expect(page).toHaveURL(`${baseURL}/sign-in`);
       await expect(notice(page, locale)).toHaveCount(0);
+      // The whole page was loaded, which drops what still waited to be sent.
+      expect(await page.evaluate(() => "kept" in window)).toBe(false);
+      await expect(page.getByText(d.m.signIn.unsaved)).toHaveCount(0);
+      expect(await query('SELECT 1 FROM "Session" WHERE "userId" = $1', [userId])).toEqual([]);
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => Object.assign(window, { kept: true }));
 
       // Signed in on the same page, without loading it again.
       const next = await createSession();
@@ -1156,7 +1164,7 @@ for (const locale of ["en", "ar"] as const) {
       await context.close();
     });
 
-    test("are forgotten when the session has run out", async ({ browser, baseURL }) => {
+    test("are not shown or sent once the session has run out", async ({ browser, baseURL }) => {
       for (const then of ["leaves", "retries"]) {
         const { context, page, userId, send, nextAction } = await openHeldList(browser, baseURL!, locale, d.renamed);
         await send(d.second);

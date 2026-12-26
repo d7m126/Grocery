@@ -1,8 +1,8 @@
 "use client";
 
 // Marks being saved are kept here, above the pages, so that a tap shows at once,
-// going to another page loses nothing and a mark that fails or is refused is
-// still reported. Only in memory.
+// going to another page, or having to sign in again, loses nothing and a mark
+// that fails or is refused is still reported. Only in memory.
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -23,7 +23,7 @@ import { asUuid } from "@/lists/item";
 import type { Mark, MarkResult } from "@/sending/shopping";
 
 import own from "./pending-adds.module.css";
-import { useLeaveWarning, useOwner } from "./unsaved";
+import { confirmed, useLayoutUser, useLeaveWarning, useMine, type Owned } from "./unsaved";
 
 /** The page of a list with marks. */
 const listPath = ({ household, listId }: Pick<Tapped, "household" | "listId">) =>
@@ -57,16 +57,14 @@ export type Refused = Pick<
   version?: number;
 };
 
-type Store = {
-  owner: string | null | undefined;
+type Store = Owned & {
   items: Record<string, Tapped>;
   refused: Refused[];
   /** A mark was not taken because the session had run out. */
   expired: boolean;
 };
 
-const empty = (owner: Store["owner"]): Store => ({
-  owner,
+const empty = (): Store => ({
   items: {},
   refused: [],
   expired: false,
@@ -81,7 +79,11 @@ const randomId = () =>
   );
 
 function useStore(userId: string | null | undefined) {
-  const [store, setStore] = useState<Store>(() => empty(userId));
+  const [store, setStore] = useState<Store>(() => ({
+    ...empty(),
+    owner: userId ?? undefined,
+    viewer: userId,
+  }));
   // Together they tell the server which of two taps on an item is the later one.
   const client = useRef<string>(undefined);
   const seq = useRef(0);
@@ -98,12 +100,16 @@ function useStore(userId: string | null | undefined) {
     [],
   );
 
-  const owner = useOwner(userId, store.owner);
-  if (owner !== store.owner) {
-    // Learning who it is, after a check that failed, is not a change of user.
-    const same = store.owner === undefined && owner;
-    setStore(same ? { ...store, owner } : empty(owner));
-  }
+  useLayoutUser(userId, setStore, empty);
+  const mine = useMine(store);
+  const { owner } = store;
+  // Signing in again is on its way: the next request says whether it worked.
+  if (usePathname() === "/sign-in" && store.expired) resume();
+  const confirm = useCallback(
+    (userId: string, path: string) => setStore((now) => confirmed(now, userId, path, empty)),
+    [],
+  );
+  const release = useCallback(() => setStore((now) => ({ ...now, path: undefined })), []);
 
   /** Changes the item, unless it was tapped again or forgotten meanwhile. */
   const settle = (itemId: string, number: number, change: Partial<Tapped> | null) =>
@@ -138,11 +144,23 @@ function useStore(userId: string | null | undefined) {
       const response = await fetch(household ? "/api/household" : "/api/shopping", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ listId, itemId, mark, client: client.current, seq: number }),
+        body: JSON.stringify({
+          listId,
+          itemId,
+          mark,
+          client: client.current,
+          seq: number,
+          owner,
+        }),
         signal: controller.signal,
       });
       // Not loading the page again: that would sign it out and drop the marks.
-      if (response.status === 401) setStore((now) => ({ ...now, expired: true }));
+      // Unless tapped again since: that tap's own answer says.
+      if (response.status === 401) {
+        setStore((now) =>
+          now.items[itemId]?.seq === number ? { ...now, expired: true } : now,
+        );
+      }
       if (response.ok) {
         ({ result } = await response.json());
         resume();
@@ -175,17 +193,23 @@ function useStore(userId: string | null | undefined) {
     });
   };
 
-  const all = Object.values(store.items);
+  // Only the viewer's own.
+  const items = mine ? store.items : {};
+  const all = Object.values(items);
   const failed = all.filter((item) => item.state === "failed");
   const failedOn = (listId: string) => failed.filter((item) => item.listId === listId);
 
   return {
-    items: store.items,
-    refused: store.refused,
+    items,
+    refused: mine ? store.refused : [],
     shown,
     show,
     expired: store.expired,
     resume,
+    confirm,
+    release,
+    /** For signing out. */
+    forget: () => setStore(empty()),
     dismiss: (entries: Refused[]) =>
       setStore((now) => ({
         ...now,
@@ -193,6 +217,8 @@ function useStore(userId: string | null | undefined) {
       })),
     failed,
     unsaved: all.some((item) => item.state !== "saved"),
+    /** Whether anything is kept unsaved, whoever's it is. */
+    waiting: Object.values(store.items).some((item) => item.state !== "saved"),
     mark,
     retry: (listId: string) => failedOn(listId).forEach((item) => void mark(item)),
     /** Gives up on what failed: the list shows what the server has. */
@@ -217,11 +243,11 @@ export function PendingMarks({
   children,
 }: Readonly<{ userId: string | null | undefined; children: React.ReactNode }>) {
   const store = useStore(userId);
-  useLeaveWarning(store.unsaved);
+  useLeaveWarning(store.waiting);
   return <Context value={store}>{children}</Context>;
 }
 
-/** To the sign-in page and back here. The marks not saved are lost on the way. */
+/** To the sign-in page and back here. The marks not saved are kept. */
 export function SignInButton({ className }: Readonly<{ className: string }>) {
   const { signIn } = useMessages();
   const router = useRouter();

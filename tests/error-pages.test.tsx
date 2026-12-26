@@ -22,6 +22,8 @@ describe("error page", () => {
     expect(html).toContain(`<h1>${error.title}</h1>`);
     expect(html).toContain(`<p>${error.text}</p>`);
     expect(html).toContain(`>${error.retry}</button>`);
+    // The way out when the tabs are missing.
+    expect(html).toContain(`href="/">${messages[locale].notFound.home}</a>`);
   });
 });
 

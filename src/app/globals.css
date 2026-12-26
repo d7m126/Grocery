@@ -28,6 +28,14 @@ html {
   scroll-padding-block: 5rem;
 }
 
+/* Large text on a narrow screen: the header is not sticky (layout.module.css),
+   and the tabs take two rows. */
+@media (max-width: 18em) {
+  html {
+    scroll-padding-block: var(--space-2) calc(8.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 body {
   display: flex;
   flex-direction: column;

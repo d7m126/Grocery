@@ -4,6 +4,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { COUNTS_HEADER, readCounts } from "@/alerts/header";
+
+import { useBadges } from "./badges";
 import { usePendingAdds } from "./pending-adds";
 import { usePendingMarks } from "./pending-marks";
 
@@ -24,7 +27,14 @@ export function usePoll<Answer>(url: string, onAnswer: (answer: Answer) => void)
 
   const router = useRouter();
   const unsaved = useUnsaved();
-  const { resume } = usePendingMarks();
+  const { resume, expired } = usePendingMarks();
+  const markRefused = useRef(expired);
+  useEffect(() => {
+    markRefused.current = expired;
+  });
+  // Since the page was last loaded again for it.
+  const pollRefused = useRef(false);
+  const badges = useBadges();
   const [signedOut, setSignedOut] = useState(false);
   const reloaded = useRef(false);
   useEffect(() => {
@@ -49,14 +59,29 @@ export function usePoll<Answer>(url: string, onAnswer: (answer: Answer) => void)
       const controller = (request = new AbortController());
       const giveUp = window.setTimeout(() => controller.abort(), EVERY_MS * 2);
       try {
-        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+        const since = Date.now();
+        const response = await fetch(url, {
+          cache: "no-store",
+          signal: controller.signal,
+          headers: badges.due() ? { [COUNTS_HEADER]: "1" } : undefined,
+        });
+        const counts = readCounts(response.headers.get(COUNTS_HEADER));
+        if (counts) badges.report(counts, since);
         if (response.status === 401) {
+          badges.report(null, since);
           refused = true;
+          pollRefused.current = true;
           setSignedOut(true);
         }
         if (response.ok) {
           setSignedOut(false);
           reloaded.current = false;
+          // Signed in again after a refusal, maybe as someone else: the page
+          // has to say who. What is unsaved stays if it is the same user.
+          if (pollRefused.current || markRefused.current) {
+            pollRefused.current = markRefused.current = false;
+            router.refresh();
+          }
           resume();
           latest.current(await response.json());
         }
@@ -79,7 +104,7 @@ export function usePoll<Answer>(url: string, onAnswer: (answer: Answer) => void)
       document.removeEventListener("visibilitychange", ask);
       window.removeEventListener("online", ask);
     };
-  }, [url, resume]);
+  }, [url, resume, badges, router]);
 }
 
 /** Whether anything is not saved yet. */

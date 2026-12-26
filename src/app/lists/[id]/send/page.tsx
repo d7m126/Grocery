@@ -7,6 +7,7 @@ import NotFound from "@/app/not-found";
 import form from "@/app/sign-in/sign-in-form.module.css";
 import { formatPhone } from "@/auth/phone";
 import { requireUser } from "@/auth/session";
+import { PageOwner } from "@/components/page-owner";
 import { listContacts } from "@/contacts/contacts";
 import { getLocale, getMessages } from "@/i18n/server";
 import { formatCount } from "@/lists/format";
@@ -24,7 +25,14 @@ export default async function SendPage({ params }: Readonly<{ params: Promise<{ 
   // One's own list, or one of the household's.
   const mine = await getList(user.id, id);
   const list = mine ?? (await getHouseholdList(user.id, id));
-  if (!list) return <NotFound />;
+  if (!list) {
+    return (
+      <>
+        <PageOwner userId={user.id} />
+        <NotFound />
+      </>
+    );
+  }
   const locale = await getLocale();
   const { sending: texts, lists } = await getMessages();
   const contacts = (await listContacts(user.id))
@@ -33,6 +41,7 @@ export default async function SendPage({ params }: Readonly<{ params: Promise<{ 
 
   return (
     <>
+      <PageOwner userId={user.id} />
       <Link href={`${mine ? "" : "/household"}/lists/${list.id}`} className={styles.back}>
         {texts.back}
       </Link>
