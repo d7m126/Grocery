@@ -12,11 +12,11 @@ import styles from "./sign-in-form.module.css";
 const noSubscription = () => () => {};
 
 /** False on the server and until the page works with JavaScript. */
-function useHydrated() {
+export function useHydrated() {
   return useSyncExternalStore(noSubscription, () => true, () => false);
 }
 
-function useCountdown(seconds: number, restartKey: number) {
+export function useCountdown(seconds: number, restartKey: number) {
   const [left, setLeft] = useState({ key: restartKey, seconds });
 
   useEffect(() => {
@@ -33,7 +33,7 @@ function useCountdown(seconds: number, restartKey: number) {
   return left.key === restartKey ? left.seconds : seconds;
 }
 
-const clock = (seconds: number) =>
+export const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 export function SignInForm({

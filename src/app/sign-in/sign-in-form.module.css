@@ -76,3 +76,24 @@
   opacity: 0.6;
   cursor: default;
 }
+
+/* The Firebase form cannot work without JavaScript. */
+@media (scripting: none) {
+  .needsScript {
+    display: none;
+  }
+}
+
+/* Google allows hiding its badge, which would cover the page, if the text
+   with its links is shown instead. */
+.recaptcha :global(.grecaptcha-badge) {
+  visibility: hidden;
+}
+
+.terms {
+  font-size: 0.875rem;
+}
+
+.terms a {
+  color: inherit;
+}

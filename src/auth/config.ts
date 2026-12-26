@@ -37,6 +37,24 @@ export function getFirebaseProjectId(): string {
   return id;
 }
 
+/** What the browser needs to talk to Firebase. None of it is a secret. */
+export type FirebaseWebConfig = { apiKey: string; authDomain: string; projectId: string };
+
+/** Null if a setting is missing or wrong: then nobody can sign in. */
+export function firebaseWebConfig(): FirebaseWebConfig | null {
+  try {
+    const projectId = getFirebaseProjectId();
+    const apiKey = process.env.FIREBASE_API_KEY?.trim() ?? "";
+    if (!/^[A-Za-z0-9_-]+$/.test(apiKey)) {
+      throw new Error("FIREBASE_API_KEY is not set or is not an API key. See README.md.");
+    }
+    return { apiKey, authDomain: `${projectId}.firebaseapp.com`, projectId };
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
 function wholeNumber(name: string, fallback: number): number {
   const value = process.env[name]?.trim();
   if (!value) return fallback;

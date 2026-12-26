@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, createSign, KeyObject } from "node:crypto";
 import { inspect } from "node:util";
 import { CompactSign, errors, exportSPKI, type JWTVerifyGetKey } from "jose";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -130,10 +130,16 @@ describe("signature and algorithm", () => {
     expect(await verify(`${head}.${payload}.abc`)).toEqual(invalid);
   });
 
-  it("refuses an unknown critical header", async () => {
-    const [, payload, signature] = (await token()).split(".");
-    const head = encode({ alg: "RS256", kid: "kid-1", crit: ["x"], x: 1 });
-    expect(await verify(`${head}.${payload}.${signature}`)).toEqual(invalid);
+  it("refuses an unknown critical header, also under a good signature", async () => {
+    // Signed by hand: jose would not sign a header that it does not know.
+    const signed = (header: Record<string, unknown>) => {
+      const input = `${encode({ alg: "RS256", kid: "kid-1", ...header })}.${encode(claims(PHONE, NOW))}`;
+      const signature = createSign("RSA-SHA256").update(input).sign(KeyObject.from(key.privateKey));
+      return `${input}.${signature.toString("base64url")}`;
+    };
+    // The same signing without it is accepted, so the signature is not what fails.
+    expect(await verify(signed({ x: 1 }))).toEqual(ok);
+    expect(await verify(signed({ crit: ["x"], x: 1 }))).toEqual(invalid);
   });
 });
 
@@ -302,6 +308,44 @@ describe("keys that cannot be had", () => {
     expect(String(answer.mock.calls[0][0])).toBe(
       "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
     );
+  });
+
+  it("fetches the keys again for a new one after 30 seconds, and after an hour", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const start = Date.now();
+      const later = (seconds: number) => vi.setSystemTime(start + seconds * 1000);
+      const next = await makeKey("kid-2");
+      let published = [key.jwk];
+      const answer = vi.fn<typeof fetch>(async () => Response.json({ keys: published }));
+      await withGoogle(answer, async (check) => {
+        const withNext = async () => real(check, await sign(next, claims(PHONE, NOW)));
+        expect(await real(check, await token())).toEqual(ok);
+        published = [key.jwk, next.jwk];
+
+        later(29);
+        expect(await withNext()).toEqual(invalid);
+        expect(answer).toHaveBeenCalledTimes(1);
+
+        later(31);
+        expect(await withNext()).toEqual(ok);
+        expect(answer).toHaveBeenCalledTimes(2);
+
+        later(31 + 3599);
+        expect(await withNext()).toEqual(ok);
+        expect(answer).toHaveBeenCalledTimes(2);
+
+        // A key that Google has withdrawn is gone once the hour is over.
+        published = [next.jwk];
+        later(31 + 3601);
+        expect(await real(check, await token())).toEqual(invalid);
+        expect(answer).toHaveBeenCalledTimes(3);
+        expect(await withNext()).toEqual(ok);
+        expect(answer).toHaveBeenCalledTimes(3);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each<[string, typeof fetch]>([

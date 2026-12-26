@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
+import * as firebase from "./e2e/firebase/settings";
+
 if (existsSync(".env")) {
   process.loadEnvFile(".env");
 }
@@ -13,6 +15,16 @@ if (!testDatabaseUrl) {
 const port = 3100; // Not 3000, so a running dev server is left alone.
 const baseURL = `http://localhost:${port}`;
 
+// What both servers are given.
+const env = {
+  DATABASE_URL: testDatabaseUrl,
+  AUTH_SECRET: "test-only-secret-not-for-real-use-0123456789",
+  SMS_PROVIDER: "console",
+  // Every test signs in from the same address.
+  SMS_LIMIT_PER_IP_PER_HOUR: "10000",
+  SMS_LIMIT_GLOBAL_PER_HOUR: "10000",
+};
+
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
@@ -23,20 +35,33 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [{ name: "mobile-chromium", use: { ...devices["Pixel 7"] } }],
-  webServer: {
-    command: "npm run db:deploy && npm run build && npm start",
-    url: baseURL,
-    timeout: 180_000,
-    reuseExistingServer: false,
-    env: {
-      DATABASE_URL: testDatabaseUrl,
-      PORT: String(port),
-      AUTH_SECRET: "test-only-secret-not-for-real-use-0123456789",
-      SMS_PROVIDER: "console",
-      SIGN_IN_MODE: "code",
-      // Every test signs in from the same address.
-      SMS_LIMIT_PER_IP_PER_HOUR: "10000",
-      SMS_LIMIT_GLOBAL_PER_HOUR: "10000",
+  // One after the other: the second one serves the build that the first one makes.
+  webServer: [
+    {
+      command: "npm run db:deploy && npm run build && npm start",
+      url: baseURL,
+      timeout: 180_000,
+      reuseExistingServer: false,
+      env: {
+        ...env,
+        PORT: String(port),
+        SIGN_IN_MODE: "code",
+      },
     },
-  },
+    {
+      // Sign-in with Firebase, with Google's keys stubbed (e2e/firebase/).
+      command: `node node_modules/next/dist/bin/next start -p ${firebase.port}`,
+      url: firebase.firebaseURL,
+      timeout: 60_000,
+      reuseExistingServer: false,
+      env: {
+        ...env,
+        SIGN_IN_MODE: "firebase",
+        FIREBASE_PROJECT_ID: firebase.projectId,
+        FIREBASE_API_KEY: "stub-api-key",
+        NEXT_TELEMETRY_DISABLED: "1",
+        NODE_OPTIONS: firebase.stubOptions(),
+      },
+    },
+  ],
 });

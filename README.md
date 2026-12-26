@@ -75,6 +75,7 @@ The app reads its settings from the environment:
 | `DATABASE_URL` | The database address |
 | `SIGN_IN_MODE` | Optional: `code` (default) or `firebase`, see below |
 | `FIREBASE_PROJECT_ID` | The Firebase project, for `firebase` mode |
+| `FIREBASE_API_KEY` | The project's web API key, for `firebase` mode. Not a secret |
 | `AUTH_SECRET` | At least 32 random characters. Sign-in with our own codes does not work without it |
 | `SMS_PROVIDER` | How codes are sent. Only `console` exists so far |
 | `SMS_LIMIT_PER_IP_PER_HOUR` | Optional, default 20 |
@@ -123,30 +124,60 @@ Pages and actions that need a signed-in user call `requireUser()` from
 signing in. It also asks new users for their name first, so the user it returns
 always has one.
 
-### Firebase (not finished)
+### Firebase
 
-With `SIGN_IN_MODE=firebase`, Firebase Phone Authentication is to send and check
+With `SIGN_IN_MODE=firebase`, Firebase Phone Authentication sends and checks
 the SMS codes, and our own codes are off: the limits above do not apply, and
-`SMS_PROVIDER` is not used. The sign-in page cannot use Firebase yet, so do not
-turn this on: nobody could sign in.
+`SMS_PROVIDER` is not used. Only Saudi (+966) mobile numbers can sign in, so
+accounts with other numbers cannot in this mode. It has only been tried against
+stand-ins for Google's services, not against a real Firebase project.
 
-What exists is the server's check. `firebaseSignInAction()` in
-`src/auth/actions.ts` takes a Firebase ID token and starts our own session, for
-the account with that phone number. It accepts a token only if Google signed it
-for the project in `FIREBASE_PROJECT_ID`, the person signed in by phone in the
-last 5 minutes, and the number is a Saudi (+966) mobile. No service account or
-other key is needed; the server fetches Google's public keys from
-`www.googleapis.com`. Tokens of the Auth emulator are refused.
+Set these, and restart the app after changing them (no new build is needed):
 
-A token can be used more than once in those 5 minutes. The server does not ask
-Firebase whether an account was disabled or signed out there.
+```sh
+SIGN_IN_MODE="firebase"
+FIREBASE_PROJECT_ID="your-project-id"
+FIREBASE_API_KEY="the-web-api-key"
+```
 
-Accounts with a number that is not Saudi cannot sign in in this mode.
+The web API key is in the Firebase console, in the project settings of a web
+app. The server gives it and the project ID to the browser on the sign-in page:
+they are public identifiers, not secrets. What protects the project is the
+settings below. If one of the two is missing or malformed, the sign-in page says
+that sign-in is not working, and the server log says which.
+
+In the Firebase and Google Cloud consoles (the names and places there are still
+to be checked against a real project):
+
+- Authentication, sign-in method: turn on **Phone**.
+- Authentication, authorised domains: add the domain the app is served from.
+- Authentication, SMS region policy: allow **Saudi Arabia only**, so that nobody
+  can have SMS sent elsewhere at your cost.
+- Billing: phone sign-in may need a paid plan. Set a **budget alert**; an alert
+  does not stop the spending.
+- If you restrict the API key, keep the Identity Toolkit API and your domain
+  allowed.
 
 **Warning:** Firebase "phone numbers for testing", which have a fixed code, are
 accepted by the app like real ones, so anyone who knows the code can sign in to
 that number's account. In the production project use none, or only numbers that
 belong to nobody.
+
+How it works: the browser downloads the Firebase SDK only in this mode, and
+keeps its sign-in in memory only. An invisible reCAPTCHA from Google checks for
+robots before an SMS is sent; its badge is hidden and the sign-in page shows the
+text that Google asks for instead. The page needs JavaScript. Firebase decides
+how many SMS one number or project may have.
+
+`firebaseSignInAction()` in `src/auth/actions.ts` takes the Firebase ID token
+and starts our own session, for the account with that phone number. It accepts a
+token only if Google signed it for the project in `FIREBASE_PROJECT_ID`, the
+person signed in by phone in the last 5 minutes, and the number is a Saudi
+mobile. No service account or other key is needed; the server fetches Google's
+public keys from `www.googleapis.com`. Tokens of the Auth emulator are refused.
+
+A token can be used more than once in those 5 minutes. The server does not ask
+Firebase whether an account was disabled or signed out there.
 
 ## Contacts
 

@@ -461,6 +461,21 @@ export const en = {
     resend: "Send a new code",
     resendIn: "You can ask for a new code in",
     changeNumber: "Change number",
+    cancel: "Cancel",
+    cancelled: "If a code still arrives, it will not work. Ask for a new one.",
+    resendCancelled: "If a newer code arrives, it will not work. Ask for a new one.",
+    needsJavaScript: "Turn on JavaScript in your browser to sign in.",
+    // Google asks for this text where its reCAPTCHA badge is hidden. The names
+    // "reCAPTCHA" and "Google" are added between these, in the order that each
+    // language needs.
+    recaptcha: {
+      protected: "This site is protected by",
+      andThe: "and the",
+      privacy: "Privacy Policy",
+      and: "and",
+      terms: "Terms of Service",
+      apply: "apply.",
+    },
     unsaved: "Some changes are not saved yet. Sign in with the same number to keep them.",
     errors: {
       invalidPhone: "Enter a valid mobile number.",
@@ -474,6 +489,13 @@ export const en = {
       sendFailed: "We could not send the code. Please try again.",
       smsUnavailable: "We cannot send codes right now. Please try again later.",
       unavailable: "Sign-in is not working right now. Please try again later.",
+      // Only with Firebase.
+      tooManyTries: "Too many tries. Please try again later.",
+      quota: "No more codes can be sent right now. Please try again later.",
+      offline: "No internet connection. Check it and try again.",
+      robotCheck: "We could not check that you are not a robot. Please try again.",
+      numberNotAllowed: "This number cannot be used to sign in.",
+      startAgain: "That took too long. Ask for a new code.",
     },
   },
   sms: {
