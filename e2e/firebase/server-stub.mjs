@@ -1,7 +1,7 @@
 // Loaded only into the e2e tests' Firebase mode server, with `node --import`.
-// Serves the tests' own public key where Google's keys would be, refuses every
-// other connection that leaves this computer, and copies what the server prints
-// into a file that the tests read.
+// Serves the tests' own public key where Google's keys would be, refuses other
+// connections that leave this computer through fetch or a TCP socket, and copies
+// what the server prints into a file that the tests read.
 import { appendFileSync } from "node:fs";
 import net from "node:net";
 

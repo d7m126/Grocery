@@ -73,6 +73,7 @@ The app reads its settings from the environment:
 | Setting | Meaning |
 | --- | --- |
 | `DATABASE_URL` | The database address |
+| `DATABASE_POOL_MAX` | Optional: database connections kept open by each running copy, default 10 |
 | `SIGN_IN_MODE` | Optional: `code` (default) or `firebase`, see below |
 | `FIREBASE_PROJECT_ID` | The Firebase project, for `firebase` mode |
 | `FIREBASE_API_KEY` | The project's web API key, for `firebase` mode. Not a secret |
@@ -86,7 +87,10 @@ The app reads its settings from the environment:
 On a hosting service, set them there instead of using a `.env` file, and run
 `npm run db:deploy` on each release. Use HTTPS: in this mode the sign-in cookie
 is only sent over secure connections (browsers make an exception for
-`localhost`).
+`localhost`). See [Put the app online](#put-the-app-online).
+
+When the server starts this way, its log names the settings that are missing or
+wrong (never their values). It still starts.
 
 ## Sign in
 
@@ -340,3 +344,248 @@ docker compose down
 ```
 
 Your data is kept. `docker compose down -v` deletes it.
+
+## Put the app online
+
+These steps use [Tarout](https://tarout.sa), a Saudi hosting service (servers in
+Dammam). **Nobody has deployed this app there yet.** What is written about Tarout
+comes from its command line tool's help, code and documentation and from its
+public pages. "To be checked" marks what those do not settle.
+
+The app has no SMS service of its own yet, so online it must use
+[Firebase](#firebase) to sign people in. Only Saudi mobile numbers can then sign
+in.
+
+You need Node.js on your computer and the project folder with the latest code.
+Run the commands below in that folder.
+
+### 1. Account and code
+
+1. Put the project in a repository on GitHub (private is fine).
+2. Create a Tarout account. Look at the prices first: the free database is very
+   small (2 MB), and your own web address and scheduled backups need a paid plan.
+3. In the Tarout dashboard, connect GitHub, allow it to read this repository,
+   and create an app from it (names of the buttons: to be checked).
+
+Tarout may deploy as soon as the app is created, before the steps below are done.
+That version does not work yet: the deployment fails, `/api/health` shows an
+error, or pages that need the database or sign-in fail. Carry on; step 4 fixes
+it.
+
+### 2. Database
+
+Create a **PostgreSQL** database in Tarout and connect it to the app. Check that
+`DATABASE_URL` is then listed among the app's variables.
+
+### 3. Settings
+
+First create a project in the [Firebase console](https://console.firebase.google.com)
+and add a web app to it: two of the settings come from there.
+
+Add these to the app's environment variables:
+
+| Setting | Value | Where it comes from |
+| --- | --- | --- |
+| `DATABASE_URL` | the database address | Tarout, from step 2 |
+| `SIGN_IN_MODE` | `firebase` | type it |
+| `FIREBASE_PROJECT_ID` | your project's ID | Firebase console, project settings |
+| `FIREBASE_API_KEY` | the web API key | Firebase console, the project's web app |
+
+Do not set `SMS_PROVIDER`. `AUTH_SECRET` and the SMS limits are only for our own
+codes. Leave `TRUSTED_PROXY_HOPS` unset (see step 7) and `PORT` to Tarout.
+Never put a password or secret in a file in the repository.
+
+### 4. Deploy with the release settings
+
+The file `.tarout/config.json` asks Tarout to update the database
+(`npm run db:deploy`) on each new version, before it goes live, and to check
+`/api/health`. Tarout's tool sends these settings to Tarout with `tarout up`
+(`tarout deploy` does not read the file).
+
+Sign the tool in (it opens your browser):
+
+```sh
+npx -p @tarout/cli tarout login
+```
+
+It keeps your sign-in in the project's `.tarout` folder, in a file that git
+ignores. Never commit it.
+
+Then, **only once `DATABASE_URL` is listed** (step 2), deploy. Replace the three
+names; `--branch` is the branch to put online, `main` if you leave it out:
+
+```sh
+npx -p @tarout/cli tarout --no-update-check up --app NAME_OF_THE_APP --source github --repo OWNER/REPOSITORY --branch main --skip-database --skip-storage --no-agent-setup
+```
+
+Keep `--source github`: without it the tool may send your folder instead of
+following GitHub. The two `--skip` options stop it from creating a database or a
+file storage (it would take Firebase as a sign that the app stores files), and
+`--no-update-check` from installing a newer version of itself on your computer.
+
+Check two things:
+
+- The output has a line `Applied from .tarout/config.json: ...` that names
+  `releaseCommand`.
+- The deployment log shows the migrations: "All migrations have been
+  successfully applied" or "No pending migrations to apply". `/api/health` only
+  shows that the database answers, not that it has been updated.
+
+Tarout should then put every push to that branch online, so push there only what
+has been tested. That such a deploy still uses these settings is **to be
+checked**: look for the migration lines in its log after your first push. Run
+`tarout up` again whenever `.tarout/config.json` changes.
+
+`npx -p @tarout/cli tarout build --explain --app NAME_OF_THE_APP` shows how
+Tarout would build the app. The Node.js version there must be 22.12 or newer. No
+Dockerfile is needed.
+
+### 5. Firebase
+
+Do the [Firebase](#firebase) console steps. Under **authorised domains**, add the
+app's address without `https://`: the one Tarout gave it (ending in
+`.tarout.app`) and, later, your own.
+
+Then open `https://your-address/api/health` (it must show `{"status":"ok"}`) and
+sign in with your own number.
+
+### 6. Your own web address
+
+Needs a paid plan and a domain that you own.
+
+1. Add the domain in Tarout and link it to the app. Tarout shows the DNS records
+   to create at your domain's company; copy them exactly and wait until it says
+   verified. HTTPS is then set up for you.
+2. Use a name like `www.example.com`. The bare `example.com` works only if the
+   domain's DNS is at Cloudflare.
+3. Add the domain to Firebase's authorised domains.
+
+The app tells browsers to use only HTTPS for its address for a year, so keep
+HTTPS working on it.
+
+### 7. `TRUSTED_PROXY_HOPS`
+
+Leave it unset while Firebase is used: it only matters for our own SMS codes. If
+those are used one day, set it to `1`, ask for a code, and look at what was
+stored (from the database console, or with `psql` as in step 8):
+
+```sql
+SELECT ip, "createdAt" FROM "SignInCode" ORDER BY "createdAt" DESC LIMIT 3;
+```
+
+`ip` must be your own internet address, as a "what is my IP" page shows it (for
+IPv6, only the first half, ending in `::/64`). If it is another address, try `2`.
+Test through both addresses of the app, the `.tarout.app` one and your own
+domain: they may pass through a different number of proxies. Use the lower of the
+two numbers that work, because too high a number lets people fake their address.
+
+### 8. Backups
+
+Make a backup **before every release that has a new migration** (a new folder in
+`prisma/migrations`). On a paid plan the Tarout dashboard can schedule backups to
+an S3-compatible storage of yours, and restore them from the database's
+**Backups** tab.
+
+You can also copy the database yourself, with the PostgreSQL tools
+(`pg_dump`, `pg_restore`) installed. Turn on external access for the database in
+Tarout, ideally only for your own IP address, and turn it off afterwards. With
+the outside address that Tarout shows:
+
+```sh
+pg_dump -Fc -f grocery.dump "OUTSIDE_ADDRESS"
+```
+
+The file holds people's names and phone numbers: keep it private and never commit
+it. Git ignores files that end in `.dump`.
+
+To restore, never write over the database in use. Create a **new, empty**
+database and restore into it:
+
+```sh
+pg_restore --no-owner --no-acl --exit-on-error --single-transaction -d "NEW_DATABASE" grocery.dump
+```
+
+Then point the app's `DATABASE_URL` to the new database and release again. If the
+backup is older than the newest migration, the release applies it. Keep the old
+database until you have checked the new one.
+
+### 9. Going back to an earlier version
+
+```sh
+npx -p @tarout/cli tarout deploy:rollback NAME_OF_THE_APP --previous
+```
+
+This changes the code only, **not the database**. If the newer version changed
+the database in a way that the old code cannot use, also restore a backup from
+before it, into a new database (step 8), and point `DATABASE_URL` there. What was
+saved since the backup is not in it; it stays in the old database. Check the app
+afterwards: whether the new address takes effect without another release is to be
+checked. A later push puts the newest code back, so also undo the bad change in
+GitHub.
+
+## When something goes wrong online
+
+### A release fails on a migration
+
+The database remembers it and refuses later releases (error P3009).
+
+1. Look at what the failed migration had already done, and undo that by hand (for
+   example, drop a table that it created). Otherwise the next try fails again.
+2. Fix the migration.
+3. Mark it as rolled back. On your computer, in `.env`, note the value of
+   `DATABASE_URL`, replace it with the database's outside address (step 8), run
+   the command, then **put the old value back**:
+
+   ```sh
+   npx prisma migrate resolve --rolled-back NAME_OF_THE_MIGRATION
+   ```
+
+4. Push the fix and release again.
+
+### The app cannot reach the database (TLS)
+
+A database reached over the internet must be encrypted and its certificate
+checked. The address that Tarout gives the app inside its own network may not use
+TLS: leave it as given unless `/api/health` fails and the log says
+"no encryption", "pg_hba.conf", "SSL required", "self-signed certificate" or
+"unable to verify the first certificate". Then add this to the end of
+`DATABASE_URL` (with `&` instead of `?` if it already has a `?`):
+
+```
+?sslmode=verify-full&sslaccept=strict
+```
+
+The app checks the certificate with `sslmode`; the migration command only does
+with `sslaccept=strict`.
+
+If the database service signs with its own authority, as Tarout's outside address
+does, both also need its certificate file:
+
+```sh
+npx -p @tarout/cli tarout db ssl-cert NAME_OF_THE_DATABASE -o db-ca.pem
+```
+
+- On the server: the certificate is public, not a secret, so it may be committed
+  to the repository. Set `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE` to its path
+  there (`db-ca.pem` if it is at the top of the project: to be checked).
+- `npx prisma` on your computer: add `&sslcert=` and the file's full path to the
+  end of the address.
+- `psql` and `pg_dump`: leave `sslaccept` and `sslcert` out of the address, use
+  `?sslmode=verify-full`, and set the environment variable `PGSSLROOTCERT` to the
+  file's path.
+
+Each running copy of the app keeps up to `DATABASE_POOL_MAX` connections open,
+and during a release two versions run at once. Lower it if the database allows
+only a few (the limit of your Tarout plan is to be checked).
+
+### "Invalid Server Actions request"
+
+If buttons that save something fail on an address and the log says this, the proxy
+in front of the app does not pass on the address that people use. Report it to
+Tarout.
+
+### Another host
+
+Any host with Node.js 22 works: install with `npm ci`, build with
+`npm run build`, run `npm run db:deploy` once per release before the new version
+starts (stop the release if it fails), then `npm start`, which listens on `PORT`.

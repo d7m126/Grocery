@@ -1,0 +1,6 @@
+{
+  "releaseCommand": "npm run db:deploy",
+  "releaseCommandTimeoutSec": 300,
+  "healthCheck": { "path": "/api/health", "expectedStatus": 200 },
+  "smokePaths": ["/api/health"]
+}

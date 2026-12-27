@@ -42,17 +42,20 @@ export type FirebaseWebConfig = { apiKey: string; authDomain: string; projectId:
 
 /** Null if a setting is missing or wrong: then nobody can sign in. */
 export function firebaseWebConfig(): FirebaseWebConfig | null {
+  // Both are checked, so that the log names every one that is wrong.
+  let projectId: string | undefined;
   try {
-    const projectId = getFirebaseProjectId();
-    const apiKey = process.env.FIREBASE_API_KEY?.trim() ?? "";
-    if (!/^[A-Za-z0-9_-]+$/.test(apiKey)) {
-      throw new Error("FIREBASE_API_KEY is not set or is not an API key. See README.md.");
-    }
-    return { apiKey, authDomain: `${projectId}.firebaseapp.com`, projectId };
+    projectId = getFirebaseProjectId();
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
+  }
+  const apiKey = process.env.FIREBASE_API_KEY?.trim() ?? "";
+  if (!/^[A-Za-z0-9_-]+$/.test(apiKey)) {
+    console.error("FIREBASE_API_KEY is not set or is not an API key. See README.md.");
     return null;
   }
+  if (!projectId) return null;
+  return { apiKey, authDomain: `${projectId}.firebaseapp.com`, projectId };
 }
 
 function wholeNumber(name: string, fallback: number): number {
@@ -71,6 +74,15 @@ export function sendLimits() {
     perIp: wholeNumber("SMS_LIMIT_PER_IP_PER_HOUR", 20),
     global: wholeNumber("SMS_LIMIT_GLOBAL_PER_HOUR", 100),
   };
+}
+
+/** The most database connections that one running copy of the app opens. */
+export function databasePoolMax(): number {
+  const size = wholeNumber("DATABASE_POOL_MAX", 10);
+  if (size > 0) return size;
+  // 0 would let no request through.
+  console.warn("DATABASE_POOL_MAX must be 1 or more; using 10.");
+  return 10;
 }
 
 /** How many proxies in front of the app add to X-Forwarded-For. */

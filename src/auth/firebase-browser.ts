@@ -95,6 +95,7 @@ export async function sendSmsCode(
   let verifier: RecaptchaVerifier | undefined;
   let rendering: Promise<number> | undefined;
   let widget: number | undefined;
+  let givenUp = false;
   // Also closes a puzzle that is still open.
   const reset = (id: number) =>
     (window as { grecaptcha?: { reset(id: number): void } }).grecaptcha?.reset(id);
@@ -108,6 +109,7 @@ export async function sendSmsCode(
       const token = await verify();
       // A check that is passed after giving up must not send an SMS.
       if (signal.aborted) throw signal.reason;
+      if (givenUp) throw robotCheckFailed;
       onSending();
       return token;
     };
@@ -134,6 +136,7 @@ export async function sendSmsCode(
       }
     };
   } finally {
+    givenUp = true;
     if (widget !== undefined) reset(widget);
     // Given up while it was loading: reset it once it is there.
     else rendering?.then(reset).catch(() => {});

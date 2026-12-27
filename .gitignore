@@ -13,6 +13,12 @@ src/generated/
 .env*
 !.env.example
 
+# database backups: they hold names and phone numbers
+*.dump
+
+# the sign-in of the Tarout tool
+.tarout/auth.json
+
 # test output
 coverage/
 test-results/

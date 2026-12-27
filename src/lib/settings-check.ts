@@ -1,0 +1,70 @@
+// Says in the server log, at start-up, which settings are missing or wrong.
+// Only names are printed, never values. It does not stop the server.
+import {
+  databasePoolMax,
+  firebaseWebConfig,
+  getAuthSecret,
+  sendLimits,
+  signInMode,
+  trustedProxyHops,
+} from "@/auth/config";
+
+export function checkSettings() {
+  checkDatabaseUrl();
+
+  // These say so themselves when a value is wrong.
+  databasePoolMax();
+  trustedProxyHops();
+  const mode = signInMode();
+  if (mode === "firebase") firebaseWebConfig();
+  if (mode === "code") checkCodeSettings();
+}
+
+function checkDatabaseUrl() {
+  const value = process.env.DATABASE_URL;
+  if (!value) {
+    console.error("DATABASE_URL is not set. Nothing can be saved or read. See README.md.");
+    return;
+  }
+  // "user:password@/db?host=/socket" has no host, which URL does not accept.
+  const address = value.replace("@/", "@localhost/");
+  const url = URL.canParse(address) ? new URL(address) : null;
+  if (url?.protocol !== "postgresql:" && url?.protocol !== "postgres:") {
+    console.error("DATABASE_URL is not a PostgreSQL address. See README.md.");
+    return;
+  }
+
+  // Without sslmode there is no warning: inside one network that can be right.
+  const mode = url.searchParams.get("sslmode");
+  const unchecked =
+    mode === "no-verify" ||
+    // As libpq reads them, unless a certificate authority is named.
+    (url.searchParams.get("uselibpqcompat") === "true" &&
+      (mode === "require" || mode === "prefer") &&
+      !url.searchParams.get("sslrootcert"));
+  if (mode === "disable") {
+    console.warn(
+      "DATABASE_URL has sslmode=disable: the connection to the database is not encrypted. See README.md.",
+    );
+  } else if (unchecked) {
+    console.warn(
+      `DATABASE_URL has sslmode=${mode}, with which the database's certificate is not checked. See README.md.`,
+    );
+  }
+}
+
+function checkCodeSettings() {
+  sendLimits();
+  try {
+    getAuthSecret();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+  }
+  if (process.env.SMS_PROVIDER === "console") {
+    console.warn(
+      "WARNING: SMS_PROVIDER=console writes sign-in codes to this log, so anyone who can read it can sign in as anyone. Never use it on a real server. See README.md.",
+    );
+  } else {
+    console.error("SMS_PROVIDER is not set to a way of sending codes, so nobody can sign in. See README.md.");
+  }
+}

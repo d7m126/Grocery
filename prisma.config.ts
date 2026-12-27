@@ -6,6 +6,11 @@ if (existsSync(".env")) {
   process.loadEnvFile(".env");
 }
 
+// Prisma's own message for this does not name the setting.
+if (!process.env.DATABASE_URL && process.argv.includes("migrate")) {
+  console.error("DATABASE_URL is not set, so the database cannot be prepared. See README.md.");
+}
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {

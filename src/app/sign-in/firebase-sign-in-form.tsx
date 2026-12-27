@@ -316,7 +316,7 @@ export function FirebaseSignInForm({
           {locale === "ar" ? (
             <>
               {privacy} {signIn.recaptcha.and}
-              {terms} {signIn.recaptcha.apply} <bdi>Google</bdi>
+              {terms} {signIn.recaptcha.apply} <bdi>Google</bdi>.
             </>
           ) : (
             <>

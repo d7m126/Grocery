@@ -291,7 +291,7 @@ for (const locale of ["en", "ar"] as const) {
       const sentence = page.getByRole("main").locator("p").filter({ hasText: "reCAPTCHA" });
       await expect(sentence).toHaveText(
         locale === "ar"
-          ? "هذا الموقع محمي بواسطة reCAPTCHA وتنطبق عليه سياسة الخصوصية وبنود الخدمة من Google"
+          ? "هذا الموقع محمي بواسطة reCAPTCHA وتنطبق عليه سياسة الخصوصية وبنود الخدمة من Google."
           : "This site is protected by reCAPTCHA and the Google Privacy Policy and Terms of Service apply.",
       );
 
@@ -485,6 +485,26 @@ test.describe("sending a code", () => {
     await button(page, en.signIn.sendCode).click();
     await expect(codeField(page)).toBeVisible();
     expect(stub.sms).toHaveLength(1);
+  });
+
+  test("a robot check that fails and is passed afterwards sends no SMS", async ({
+    page,
+    stub,
+  }) => {
+    stub.captcha = "error";
+    await open(page);
+    await send(page, local(randomPhone()));
+    await expectError(page, en.signIn.errors.robotCheck, false);
+
+    // reCAPTCHA hands out a token after all.
+    await page.evaluate(() =>
+      (window as unknown as { stubRecaptcha: { solve(): void } }).stubRecaptcha.solve(),
+    );
+    await settle(page);
+
+    expect(stub.sms).toEqual([]);
+    await expect(codeField(page)).toHaveCount(0);
+    await expectError(page, en.signIn.errors.robotCheck, false);
   });
 
   test("a robot check script that does not load can be tried again", async ({ page }) => {

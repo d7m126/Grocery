@@ -1,5 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 
+import { databasePoolMax } from "@/auth/config";
 import { PrismaClient } from "@/generated/prisma/client";
 
 // Kept on globalThis so that hot reload in development reuses one client.
@@ -18,6 +19,7 @@ export function getPrisma(): PrismaClient {
 
     const adapter = new PrismaPg({
       connectionString,
+      max: databasePoolMax(),
       // Without these, an unreachable database can make requests hang.
       connectionTimeoutMillis: 5_000,
       query_timeout: 10_000,
