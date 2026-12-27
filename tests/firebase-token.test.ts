@@ -30,6 +30,8 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.stubEnv("SIGN_IN_MODE", "firebase");
   vi.stubEnv("FIREBASE_PROJECT_ID", PROJECT);
+  // These are about sign-in by phone, which is off without this.
+  vi.stubEnv("SMS_SIGN_IN", "on");
   logs = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
     vi.spyOn(console, level).mockImplementation(() => {}),
   );
@@ -173,7 +175,7 @@ describe("claims", () => {
     ["a firebase claim that is text", { firebase: "phone" }],
     ["no provider", { firebase: {} }],
     ["a password sign-in", { firebase: { sign_in_provider: "password" } }],
-    ["a Google sign-in", { firebase: { sign_in_provider: "google.com" } }],
+    ["a Google sign-in without a verified email", { firebase: { sign_in_provider: "google.com" } }],
     ["a custom token", { firebase: { sign_in_provider: "custom" } }],
     ["an anonymous sign-in", { firebase: { sign_in_provider: "anonymous" } }],
     ["a provider list", { firebase: { sign_in_provider: ["phone"] } }],

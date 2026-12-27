@@ -3,7 +3,7 @@
 // see is treated exactly like one that does not exist.
 import { createHash, randomUUID } from "node:crypto";
 
-import { lockPhones, pair } from "@/contacts/contacts";
+import { lockKey, lockPhones, pair } from "@/contacts/contacts";
 import type { Prisma } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/prisma";
 import { asUuid } from "@/lists/item";
@@ -29,7 +29,7 @@ export type SendResult =
  * between, as a page brought back by Back keeps its key.
  */
 export async function sendList(
-  me: { id: string; phone: string },
+  me: { id: string; phone: string | null },
   listId: string,
   recipientIds: string[],
   key: string,
@@ -51,7 +51,7 @@ export async function sendList(
     async (tx): Promise<SendResult> => {
       // The locks of contact changes, then the one of list changes, which
       // nothing holds while it waits for the others.
-      await lockPhones(tx, [me.phone, ...recipients.map((user) => user.phone)]);
+      await lockPhones(tx, [me, ...recipients].map(lockKey));
       await lockLists(tx, me.id);
 
       // A household list can be sent by any member: not while they are removed.

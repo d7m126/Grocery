@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import styles from "@/app/sign-in/sign-in-form.module.css";
 import { NewListForm } from "@/app/new-list-form";
-import { formatPhone } from "@/auth/phone";
+import { formatContact } from "@/auth/phone";
 import { requireUser } from "@/auth/session";
 import { EmptyState } from "@/components/empty-state";
 import { HouseholdIcon } from "@/components/icons";
@@ -35,10 +35,10 @@ export default async function HouseholdPage() {
         household={
           household && {
             ...household,
-            contacts: household.contacts.map(({ id, name, phone }) => ({
-              id,
-              name,
-              phone: formatPhone(phone),
+            contacts: household.contacts.map((person) => ({
+              id: person.id,
+              name: person.name,
+              phone: formatContact(person),
             })),
           }
         }

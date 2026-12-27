@@ -608,7 +608,13 @@ test.describe("sending a code", () => {
     sdk.fail = true;
     await open(page);
     await send(page, local(randomPhone()));
-    await expectError(page, en.signIn.errors.unavailable, false);
+    // The Google button has an error of its own, as it loads the SDK too.
+    const error = page.locator("#sign-in-error");
+    await expect(error).toHaveText(en.signIn.errors.unavailable);
+    await expect(error).toHaveRole("alert");
+    await expect(phoneField(page)).toBeFocused();
+    await expect(phoneField(page)).toHaveAccessibleDescription(en.signIn.errors.unavailable);
+    await expect(phoneField(page)).toHaveAttribute("aria-invalid", "false");
     await expect(button(page, en.signIn.sendCode)).toBeEnabled();
     expect(sdk.asked).toBeGreaterThan(0);
     expect(stub.sms).toEqual([]);
@@ -1041,6 +1047,8 @@ test.describe("missing settings", () => {
             SIGN_IN_MODE: "firebase",
             FIREBASE_PROJECT_ID: projectId,
             FIREBASE_API_KEY: "stub-api-key",
+            SMS_SIGN_IN: "on",
+            DATABASE_TLS_NAME: "",
             NEXT_TELEMETRY_DISABLED: "1",
             NODE_OPTIONS: stubOptions(),
             E2E_FIREBASE_LOG: "",

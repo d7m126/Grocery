@@ -382,6 +382,7 @@ export const en = {
   profile: {
     title: "Profile",
     phone: "Your phone number",
+    email: "Your email",
     signOut: "Sign out",
     contacts: "Contacts",
     unsaved: "Some changes are not saved yet. Signing out now loses them.",
@@ -465,6 +466,9 @@ export const en = {
     cancelled: "If a code still arrives, it will not work. Ask for a new one.",
     resendCancelled: "If a newer code arrives, it will not work. Ask for a new one.",
     needsJavaScript: "Turn on JavaScript in your browser to sign in.",
+    google: "Continue with Google",
+    loading: "Loading…",
+    or: "or",
     // Google asks for this text where its reCAPTCHA badge is hidden. The names
     // "reCAPTCHA" and "Google" are added between these, in the order that each
     // language needs.
@@ -476,7 +480,7 @@ export const en = {
       terms: "Terms of Service",
       apply: "apply.",
     },
-    unsaved: "Some changes are not saved yet. Sign in with the same number to keep them.",
+    unsaved: "Some changes are not saved yet. Sign in to the same account to keep them.",
     errors: {
       invalidPhone: "Enter a valid mobile number.",
       invalidCode: "The code is 6 digits.",
@@ -496,6 +500,13 @@ export const en = {
       robotCheck: "We could not check that you are not a robot. Please try again.",
       numberNotAllowed: "This number cannot be used to sign in.",
       startAgain: "That took too long. Ask for a new code.",
+      // Only with Google.
+      popupBlocked:
+        "Your browser blocked the Google window. Tap the button to try again. If that does not help, allow pop-ups for this site.",
+      accountDisabled: "This account cannot be used to sign in.",
+      emailTaken:
+        "This email belongs to another account here, so it cannot be used to sign in.",
+      tryAgain: "That took too long. Please try again.",
     },
   },
   sms: {

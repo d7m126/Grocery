@@ -37,7 +37,7 @@ describe("requests", () => {
 
     const id = await requestTo(a, b);
 
-    expect((await overview(b)).incoming).toEqual([{ id, name: "Amal", phone: a.phone }]);
+    expect((await overview(b)).incoming).toEqual([{ id, name: "Amal", phone: a.phone, email: null }]);
     expect((await overview(a)).outgoing).toEqual([{ id, phone: b.phone }]);
     expect(await areContacts(a.id, b.id)).toBe(false);
   });
@@ -63,8 +63,8 @@ describe("requests", () => {
     expect(await areContacts(a.id, b.id)).toBe(true);
     expect(await areContacts(b.id, a.id)).toBe(true);
     expect(await areContacts(a.id.toUpperCase(), b.id)).toBe(true);
-    expect(await listContacts(a.id)).toEqual([{ id: b.id, name: "Basim", phone: b.phone }]);
-    expect(await listContacts(b.id)).toEqual([{ id: a.id, name: "Amal", phone: a.phone }]);
+    expect(await listContacts(a.id)).toEqual([{ id: b.id, name: "Basim", phone: b.phone, email: null }]);
+    expect(await listContacts(b.id)).toEqual([{ id: a.id, name: "Amal", phone: a.phone, email: null }]);
     expect(await contactRows(a.id, b.id)).toBe(1);
     expect((await overview(a)).outgoing).toEqual([]);
     expect((await overview(b)).incoming).toEqual([]);
@@ -161,7 +161,7 @@ describe("remove and block", () => {
     expect(await blockContact(b, a.id)).toBe("blocked");
 
     expect(await areContacts(a.id, b.id)).toBe(false);
-    expect((await overview(b)).blocked).toEqual([{ id: a.id, name: "Amal", phone: a.phone }]);
+    expect((await overview(b)).blocked).toEqual([{ id: a.id, name: "Amal", phone: a.phone, email: null }]);
     expect(await overview(a)).toEqual(EMPTY);
     expect(await addContact(a, b.phone)).toBe("sent");
     expect((await overview(b)).incoming).toEqual([]);

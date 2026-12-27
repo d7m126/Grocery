@@ -21,6 +21,9 @@ export default defineConfig({
       AUTH_SECRET: "test-only-secret-not-for-real-use-0123456789",
       SMS_PROVIDER: "console",
       SIGN_IN_MODE: "code",
+      // Set, so that a developer's .env cannot change what the tests see.
+      SMS_SIGN_IN: "",
+      DATABASE_TLS_NAME: "",
     },
   },
 });

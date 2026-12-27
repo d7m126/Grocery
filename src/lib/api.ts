@@ -18,7 +18,7 @@ export const answer = (body: unknown, status = 200) =>
  * for changes does not ask twice.
  */
 export async function signedIn(
-  work: (userId: string, user: { id: string; phone: string }) => Promise<NextResponse>,
+  work: (userId: string, user: { id: string; phone: string | null }) => Promise<NextResponse>,
   request?: NextRequest,
 ) {
   try {

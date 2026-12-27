@@ -40,3 +40,8 @@ export function parseMobile(input: string, country: CountryCode): string | null 
 export function formatPhone(phone: string): string {
   return parsePhoneNumberFromString(phone)?.formatInternational() ?? phone;
 }
+
+/** What is shown for a person: their number, or the email of a Google account. */
+export function formatContact({ phone, email }: { phone: string | null; email: string | null }) {
+  return phone ? formatPhone(phone) : (email ?? "");
+}

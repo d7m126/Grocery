@@ -1,16 +1,17 @@
 // For the server only: checks the ID token that Firebase gives the browser
-// after a phone sign-in. Only Google's public keys are needed, no service
+// after a Google or phone sign-in. Only Google's public keys are needed, no service
 // account.
 import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from "jose";
 
-import { getFirebaseProjectId, signInMode } from "./config";
+import { getFirebaseProjectId, signInMode, smsSignIn } from "./config";
+import { normalizeEmail } from "./email";
 import { parseMobile } from "./phone";
 
 const KEYS_URL =
   "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
-// A phone token is about 1000 characters.
+// A token is about 1000 to 2000 characters.
 const MAX_TOKEN_LENGTH = 4096;
-// How long after the SMS code a token can still start a session. Refreshing a
+// How long after signing in a token can still start a session. Refreshing a
 // token in Firebase does not change this time.
 const MAX_SIGN_IN_AGE_SECONDS = 5 * 60;
 // For a server clock that differs a little from Google's.
@@ -28,7 +29,11 @@ const googleKeys = createRemoteJWKSet(new URL(KEYS_URL), {
 
 export type FirebaseTokenResult =
   | { ok: true; phone: string }
-  | { ok: false; error: "invalidToken" | "numberNotAllowed" | "unavailable" };
+  | { ok: true; googleId: string; email: string }
+  | {
+      ok: false;
+      error: "invalidToken" | "numberNotAllowed" | "accountDisabled" | "unavailable";
+    };
 
 class KeysUnavailable extends Error {}
 
@@ -48,14 +53,17 @@ const keyFrom =
   };
 
 // Nothing of the token is logged, and no error object: those of jose hold the
-// claims, with the phone number.
-function invalid(reason: string): FirebaseTokenResult {
+// claims, with the phone number or email.
+function invalid(
+  reason: string,
+  error: "invalidToken" | "accountDisabled" = "invalidToken",
+): FirebaseTokenResult {
   console.warn(`A Firebase token was refused: ${reason}.`);
-  return { ok: false, error: "invalidToken" };
+  return { ok: false, error };
 }
 
 /**
- * The phone number that a Firebase ID token proves. `test` replaces the keys
+ * The phone number or Google account that a Firebase ID token proves. `test` replaces the keys
  * and the clock in tests; every check stays the same.
  */
 export async function verifyFirebaseToken(
@@ -115,7 +123,20 @@ export async function verifyFirebaseToken(
   if (seconds - authTime > MAX_SIGN_IN_AGE_SECONDS + CLOCK_TOLERANCE_SECONDS) {
     return invalid("the sign-in is too old");
   }
-  if (firebase?.sign_in_provider !== "phone") return invalid("not a phone sign-in");
+  if (firebase?.sign_in_provider === "google.com") {
+    // Signing in again would not help with these two.
+    if (claims.email_verified !== true) {
+      return invalid("the email is not verified", "accountDisabled");
+    }
+    const email = typeof claims.email === "string" ? normalizeEmail(claims.email) : null;
+    if (!email) return invalid("no email", "accountDisabled");
+    return { ok: true, googleId: sub, email };
+  }
+  if (firebase?.sign_in_provider !== "phone") return invalid("not a phone or Google sign-in");
+  if (!smsSignIn()) {
+    console.warn("A Firebase token was refused: SMS_SIGN_IN is not on.");
+    return { ok: false, error: "unavailable" };
+  }
   if (typeof phone !== "string" || !/^\+[1-9]\d{1,14}$/.test(phone)) {
     return invalid("no phone number");
   }

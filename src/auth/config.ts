@@ -28,6 +28,19 @@ export function signInMode(): SignInMode | null {
   return null;
 }
 
+/**
+ * Whether signing in by SMS through Firebase is on, next to Google: off unless
+ * set to "on". Only used with SIGN_IN_MODE=firebase.
+ */
+export function smsSignIn(): boolean {
+  const value = process.env.SMS_SIGN_IN?.trim();
+  if (value === "on") return true;
+  if (value && value !== "off") {
+    console.error('SMS_SIGN_IN must be "on" or "off"; it is off. See README.md.');
+  }
+  return false;
+}
+
 /** The Firebase project whose tokens are accepted. */
 export function getFirebaseProjectId(): string {
   const id = process.env.FIREBASE_PROJECT_ID?.trim() ?? "";

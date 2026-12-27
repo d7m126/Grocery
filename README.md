@@ -2,8 +2,8 @@
 
 A mobile web app for sending grocery lists to your contacts and sharing lists
 with your household. So far it has the basic layout in English and Arabic and a
-database connection, you can sign in with your phone number, set your name,
-manage your contacts, make grocery lists, send them to your contacts, shop
+database connection, you can sign in with Google or your phone number, set your
+name, manage your contacts, make grocery lists, send them to your contacts, shop
 from the ones you get, share lists with your household and add the app to your
 home screen. The other features come later.
 
@@ -78,6 +78,7 @@ The app reads its settings from the environment:
 | `SIGN_IN_MODE` | Optional: `code` (default) or `firebase`, see below |
 | `FIREBASE_PROJECT_ID` | The Firebase project, for `firebase` mode |
 | `FIREBASE_API_KEY` | The project's web API key, for `firebase` mode. Not a secret |
+| `SMS_SIGN_IN` | Optional, `firebase` mode only: `on` or `off` (default), see [SMS sign-in](#sms-sign-in) |
 | `AUTH_SECRET` | At least 32 random characters. Sign-in with our own codes does not work without it |
 | `SMS_PROVIDER` | How codes are sent. Only `console` exists so far |
 | `SMS_LIMIT_PER_IP_PER_HOUR` | Optional, default 20 |
@@ -95,7 +96,10 @@ wrong (never their values). It still starts.
 
 ## Sign in
 
-People sign in with a mobile number and a 6-digit code.
+There are two modes, set by `SIGN_IN_MODE`. With `code` (the default), people
+sign in with a mobile number and a 6-digit code of our own. With
+[`firebase`](#firebase), they sign in with Google and, if it is switched on, with
+a mobile number and an SMS from Firebase.
 
 **While developing**, set `SMS_PROVIDER=console`. No SMS is sent: the code is
 written to the terminal that runs the app, on a line like
@@ -131,11 +135,11 @@ always has one.
 
 ### Firebase
 
-With `SIGN_IN_MODE=firebase`, Firebase Phone Authentication sends and checks
-the SMS codes, and our own codes are off: the limits above do not apply, and
-`SMS_PROVIDER` is not used. Only Saudi (+966) mobile numbers can sign in, so
-accounts with other numbers cannot in this mode. It has only been tried against
-stand-ins for Google's services, not against a real Firebase project.
+With `SIGN_IN_MODE=firebase`, the sign-in page shows **Continue with Google**.
+Signing in by SMS (Firebase Phone Authentication) is an option that is off unless
+`SMS_SIGN_IN=on`. Our own codes are off: the limits above do not apply, and
+`SMS_PROVIDER` is not used. It has only been tried against stand-ins for
+Google's services, not against a real Firebase project.
 
 Set these, and restart the app after changing them (no new build is needed):
 
@@ -154,32 +158,78 @@ that sign-in is not working, and the server log says which.
 In the Firebase and Google Cloud consoles (the names and places there are still
 to be checked against a real project):
 
-- Authentication, sign-in method: turn on **Phone**.
+- Authentication, sign-in method: turn on **Google** (it asks for a support email
+  and a project name that people see).
 - Authentication, authorised domains: add the domain the app is served from.
-- Authentication, SMS region policy: allow **Saudi Arabia only**, so that nobody
-  can have SMS sent elsewhere at your cost.
-- Billing: phone sign-in may need a paid plan. Set a **budget alert**; an alert
-  does not stop the spending.
-- If you restrict the API key, keep the Identity Toolkit API and your domain
-  allowed.
+- If you restrict the API key, keep the Identity Toolkit API allowed, and as
+  websites both your domain and `your-project-id.firebaseapp.com`, where the
+  Google window starts.
+
+**To be checked:** Google sign-in on an iPhone with the app added to the home
+screen, and in Safari. The app opens a window for Google, and there is no
+fallback that redirects the page, because that needs the Firebase sign-in domain
+to be on the app's own domain. Nothing may set a `Cross-Origin-Opener-Policy` of
+`same-origin` on the app's pages, which would cut them off from that window.
+
+### SMS sign-in
+
+To switch it on:
+
+1. Put the Firebase project on the **Blaze** plan, and set a **budget alert**; an
+   alert does not stop the spending.
+2. Authentication, sign-in method: turn on **Phone**.
+3. Authentication, SMS region policy: allow **Saudi Arabia only**, so that nobody
+   can have SMS sent elsewhere at your cost.
+4. Set `SMS_SIGN_IN="on"` where the app runs, then restart or redeploy it.
+
+Without the setting, or with another value than `on`, the page has no phone form
+and the server refuses phone sign-ins. A value that is neither `on` nor `off` is
+named in the server log. Only Saudi (+966) mobile numbers can sign in this way,
+so accounts with other numbers cannot.
+
+To switch it off, set `SMS_SIGN_IN="off"` or remove it, restart or redeploy, **and
+turn Phone off** in Firebase (Authentication, sign-in method). The web API key is
+public, so the app's setting alone does not stop Firebase from sending SMS at
+your cost to anyone who uses the key.
 
 **Warning:** Firebase "phone numbers for testing", which have a fixed code, are
 accepted by the app like real ones, so anyone who knows the code can sign in to
 that number's account. In the production project use none, or only numbers that
 belong to nobody.
 
-How it works: the browser downloads the Firebase SDK only in this mode, and
-keeps its sign-in in memory only. An invisible reCAPTCHA from Google checks for
-robots before an SMS is sent; its badge is hidden and the sign-in page shows the
-text that Google asks for instead. The page needs JavaScript. Firebase decides
-how many SMS one number or project may have.
+An invisible reCAPTCHA from Google checks for robots before an SMS is sent; its
+badge is hidden and the sign-in page shows the text that Google asks for instead.
+Firebase decides how many SMS one number or project may have.
+
+### Accounts
+
+A Google sign-in and a phone sign-in are **separate accounts**, also for the same
+person; they are not linked. A Google account is known by its Firebase user ID,
+and its email is stored in lower case and updated when it changes. It is shown
+where a phone number would be, to the people who would see the number.
+
+If a new Google sign-in has the email of another account here (the address passed
+to someone else, or the user was deleted in the Firebase console and made
+again), it is refused, so that nobody takes over an account. If it is really the
+same person, set that account's `googleId` in the database to the new user UID
+that the Firebase console shows. If someone's email changes to one that another
+account has, they still get in and their account keeps the old email.
+
+Adding contacts is still by mobile number only, so a Google account can send
+requests, but nobody can send one to it yet.
+
+### How Firebase sign-in works
+
+The browser downloads the Firebase SDK only in this mode, and keeps its sign-in
+in memory only. The page needs JavaScript.
 
 `firebaseSignInAction()` in `src/auth/actions.ts` takes the Firebase ID token
-and starts our own session, for the account with that phone number. It accepts a
-token only if Google signed it for the project in `FIREBASE_PROJECT_ID`, the
-person signed in by phone in the last 5 minutes, and the number is a Saudi
-mobile. No service account or other key is needed; the server fetches Google's
-public keys from `www.googleapis.com`. Tokens of the Auth emulator are refused.
+and starts our own session. It accepts a token only if Google signed it for the
+project in `FIREBASE_PROJECT_ID` and the person signed in in the last 5 minutes,
+and either with Google with a verified email, or, while SMS sign-in is on, by
+phone with a Saudi mobile number. No service account or other key is needed; the
+server fetches Google's public keys from `www.googleapis.com`. Tokens of the Auth
+emulator are refused.
 
 A token can be used more than once in those 5 minutes. The server does not ask
 Firebase whether an account was disabled or signed out there.
@@ -367,8 +417,8 @@ code and documentation and from its public pages. "To be checked" marks what
 those do not settle.
 
 The app has no SMS service of its own yet, so online it must use
-[Firebase](#firebase) to sign people in. Only Saudi mobile numbers can then sign
-in.
+[Firebase](#firebase) to sign people in: with Google, and by SMS if you
+[switch that on](#sms-sign-in).
 
 You need Node.js on your computer and the project folder with the latest code.
 Run the commands below in that folder.
@@ -407,6 +457,7 @@ Add these to the app's environment variables:
 | `FIREBASE_PROJECT_ID` | your project's ID | Firebase console, project settings |
 | `FIREBASE_API_KEY` | the web API key | Firebase console, the project's web app |
 
+Leave `SMS_SIGN_IN` unset unless you want [SMS sign-in](#sms-sign-in).
 Do not set `SMS_PROVIDER`. `AUTH_SECRET` and the SMS limits are only for our own
 codes. Leave `TRUSTED_PROXY_HOPS` unset (see step 7) and `PORT` to Tarout, which
 uses 3000.
@@ -468,7 +519,7 @@ app's address without `https://`: the one Tarout gave it (ending in
 `.tarout.app`) and, later, your own.
 
 Then open `https://your-address/api/health` (it must show `{"status":"ok"}`) and
-sign in with your own number.
+sign in with your Google account.
 
 ### 6. Your own web address
 
@@ -516,7 +567,7 @@ the outside address that Tarout shows:
 pg_dump -Fc -f grocery.dump "OUTSIDE_ADDRESS"
 ```
 
-The file holds people's names and phone numbers: keep it private and never commit
+The file holds people's names, phone numbers and emails: keep it private and never commit
 it. Git ignores files that end in `.dump`.
 
 To restore, never write over the database in use. Create a **new, empty**

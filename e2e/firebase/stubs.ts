@@ -1,5 +1,7 @@
-// Stands in, in the browser, for reCAPTCHA and Firebase's hosts, and refuses
-// every other address that is not this computer. No request reaches Google.
+// Stands in, in the browser, for reCAPTCHA, the Google window and Firebase's
+// hosts, and refuses every other address that is not this computer. No request
+// reaches Google.
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test as base, expect, type BrowserContext, type Route } from "@playwright/test";
 import { importJWK, SignJWT } from "jose";
@@ -29,6 +31,19 @@ export type Stub = {
   unexpected: string[];
   /** Requests to Google, all answered here. */
   google: string[];
+  /**
+   * What the Google window is: it signs in, is closed by the person, or stays
+   * open until `finishPopup` is run in it.
+   */
+  popup: "ok" | "close" | "stay";
+  /** Whom the Google window signs in. */
+  account: { sub: string; email: string };
+  /** An error of Firebase for the Google sign-in, such as "USER_DISABLED". */
+  idpError?: string;
+  /** The parameters of every Google window that was opened. */
+  popups: Record<string, string>[];
+  /** Requests for what the Google window needs, apart from those in `google`. */
+  windowRequests: string[];
   /** Keeps answers of one kind back until the returned function is called. */
   hold: (kind: "send" | "code" | "script") => () => void;
 };
@@ -50,6 +65,67 @@ async function idToken(phone: string, changes: Record<string, unknown>) {
     .setExpirationTime(now + 3600)
     .sign(key);
 }
+
+async function googleToken(stub: Stub) {
+  const key = await importJWK(JSON.parse(process.env.E2E_FIREBASE_PRIVATE_KEY!), "RS256");
+  const now = Math.floor(Date.now() / 1000);
+  return new SignJWT({
+    email: stub.account.email,
+    email_verified: true,
+    firebase: { sign_in_provider: "google.com" },
+    auth_time: now,
+    ...stub.claims,
+  })
+    .setProtectedHeader({ alg: "RS256", kid, typ: "JWT" })
+    .setIssuer(`https://securetoken.google.com/${projectId}`)
+    .setAudience(projectId)
+    .setSubject(stub.account.sub)
+    .setIssuedAt(now)
+    .setExpirationTime(now + 3600)
+    .sign(key);
+}
+
+/**
+ * Stands in for Google's iframe script: what the window reports is passed on to
+ * the SDK, as the real iframe of the project's sign-in domain would.
+ */
+const gapiScript = `(() => {
+  window.gapi = { load(name, { callback }) {
+    window.gapi.iframes = {
+      CROSS_ORIGIN_IFRAMES_FILTER: {},
+      Iframe: function () {},
+      getContext: () => ({ open: (options, ready) => {
+        const handlers = {};
+        addEventListener("message", (e) => {
+          if (!e.data || !e.data.eventId) return;
+          handlers.authEvent({ authEvent: {
+            type: "signInViaPopup", eventId: e.data.eventId,
+            urlResponse: "http://localhost/__/auth/handler", sessionId: "s",
+            tenantId: null, postBody: null, error: null,
+          } });
+        });
+        return ready({
+          restyle: async () => {},
+          ping: (done) => { done(); return Promise.resolve(); },
+          register: (name, handler) => (handlers[name] = handler),
+          // The SDK's callback throws once it has its answer; the real iframe
+          // does not let that out.
+          send: (type, message, done) => { try { done([{ webStorageSupport: true }]); } catch {} },
+        });
+      } }),
+    };
+    callback();
+  } };
+  window[new URL(document.currentScript.src).searchParams.get("onload")]();
+})();`;
+
+const popupPage = (mode: Stub["popup"], eventId: string | null) => `<p>stub</p><script>
+  window.finishPopup = () => {
+    opener.postMessage({ eventId: ${JSON.stringify(eventId)} }, "*");
+    setTimeout(() => close(), 300);
+  };
+  ${mode === "ok" ? "finishPopup();" : mode === "close" ? "close();" : ""}
+</script>`;
 
 // "solve" answers at once, "hang" is a puzzle that stays open. `stubCaptcha`
 // can be changed in the page.
@@ -106,6 +182,10 @@ export async function stubFirebase(context: BrowserContext): Promise<Stub> {
     tokens: [],
     unexpected: [],
     google: [],
+    popup: "ok",
+    account: { sub: `google-${randomUUID()}`, email: `e2e.${randomUUID()}@example.com` },
+    popups: [],
+    windowRequests: [],
     hold(kind) {
       let release = () => {};
       held[kind] = new Promise<void>((done) => (release = done));
@@ -131,6 +211,21 @@ export async function stubFirebase(context: BrowserContext): Promise<Stub> {
   await context.route("https://policies.google.com/**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<h1>stub</h1>" }),
   );
+  await context.route("https://apis.google.com/**", (route) => {
+    stub.windowRequests.push(route.request().url());
+    if (stub.offline) return route.abort("internetdisconnected");
+    return route.fulfill({ contentType: "text/javascript", body: gapiScript });
+  });
+  // The Google window, on the project's sign-in domain.
+  await context.route(`https://${projectId}.firebaseapp.com/**`, (route) => {
+    const url = new URL(route.request().url());
+    stub.windowRequests.push(url.href);
+    stub.popups.push(Object.fromEntries(url.searchParams));
+    return route.fulfill({
+      contentType: "text/html",
+      body: popupPage(stub.popup, url.searchParams.get("eventId")),
+    });
+  });
   await context.route("https://www.google.com/recaptcha/**", async (route) => {
     if (stub.offline) return route.abort("internetdisconnected");
     stub.google.push(route.request().url());
@@ -150,6 +245,22 @@ export async function stubFirebase(context: BrowserContext): Promise<Stub> {
         });
       }
       const path = new URL(request.url()).pathname;
+      if (path.endsWith("/projects")) return json(route, { authorizedDomains: ["localhost"] });
+      if (path.endsWith(":signInWithIdp")) {
+        if (stub.idpError) return refuse(route, stub.idpError);
+        const token = await googleToken(stub);
+        await wait("code");
+        stub.tokens.push(token);
+        return json(route, {
+          idToken: token,
+          refreshToken: "stub-refresh",
+          expiresIn: "3600",
+          localId: stub.account.sub,
+          email: stub.account.email,
+          emailVerified: true,
+          providerId: "google.com",
+        });
+      }
       if (path.endsWith("/recaptchaParams")) return json(route, { recaptchaSiteKey: "stub-key" });
       if (path.endsWith("/recaptchaConfig")) return json(route, {});
       if (path.endsWith(":sendVerificationCode")) {
@@ -182,6 +293,19 @@ export async function stubFirebase(context: BrowserContext): Promise<Stub> {
         });
       }
       if (path.endsWith(":lookup")) {
+        const [, payload] = String(request.postDataJSON().idToken).split(".");
+        const { firebase } = JSON.parse(Buffer.from(payload, "base64url").toString());
+        if (firebase?.sign_in_provider === "google.com") {
+          const { sub, email } = stub.account;
+          return json(route, {
+            users: [{
+              localId: sub,
+              email,
+              emailVerified: true,
+              providerUserInfo: [{ providerId: "google.com", rawId: "1", email }],
+            }],
+          });
+        }
         const phone = stub.sms.at(-1)!.phone;
         return json(route, {
           users: [{

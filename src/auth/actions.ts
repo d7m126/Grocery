@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { getMessages } from "@/i18n/server";
 
 import { clientIp } from "./client-ip";
-import { CODE_LENGTH, requestCode, userForPhone, verifyCode } from "./codes";
+import { CODE_LENGTH, requestCode, userForGoogle, userForPhone, verifyCode } from "./codes";
 import { signInMode, trustedProxyHops } from "./config";
 import { toAsciiDigits } from "./digits";
 import { verifyFirebaseToken } from "./firebase";
@@ -81,8 +81,8 @@ export async function signInAction(
 }
 
 /**
- * Signs in with the ID token that Firebase gives the browser after it has
- * checked the SMS code. Returns only if that fails.
+ * Signs in with the ID token that Firebase gives the browser after a Google
+ * sign-in or after it has checked an SMS code. Returns only if that fails.
  */
 export async function firebaseSignInAction(
   token: unknown,
@@ -92,9 +92,12 @@ export async function firebaseSignInAction(
     const result = await verifyFirebaseToken(token);
     if (!result.ok) return { error: result.error };
 
-    await startSession(await userForPhone(result.phone));
+    const userId =
+      "phone" in result ? await userForPhone(result.phone) : await userForGoogle(result);
+    if (!userId) return { error: "emailTaken" };
+    await startSession(userId);
   } catch (error) {
-    // Only the name: a database error's text could hold the number.
+    // Only the name: a database error's text could hold the number or email.
     console.error("Sign-in failed:", error instanceof Error ? error.name : "unknown error");
     return { error: "unavailable" };
   }

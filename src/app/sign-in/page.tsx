@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { firebaseWebConfig, signInMode } from "@/auth/config";
+import { firebaseWebConfig, signInMode, smsSignIn } from "@/auth/config";
 import { countryOptions } from "@/auth/countries";
 import { defaultCountry } from "@/auth/phone";
 import { safeReturnPath } from "@/auth/return-path";
 import { getCurrentUser } from "@/auth/session";
 import { getLocale, getMessages } from "@/i18n/server";
 
-import { FirebaseSignInForm } from "./firebase-sign-in-form";
+import { FirebaseSignIn } from "./firebase-sign-in";
 import { SignInForm } from "./sign-in-form";
 import styles from "./sign-in-form.module.css";
 
@@ -29,10 +29,10 @@ export default async function SignInPage({
   if (signInMode() === "firebase") {
     const config = firebaseWebConfig();
     form = config ? (
-      <FirebaseSignInForm
+      <FirebaseSignIn
         config={config}
-        // Only Saudi numbers can sign in with Firebase.
-        countries={countries.filter(({ code }) => code === defaultCountry)}
+        // Only Saudi numbers can sign in with Firebase, and only while SMS is on.
+        countries={smsSignIn() ? countries.filter(({ code }) => code === defaultCountry) : null}
         next={next}
       />
     ) : (

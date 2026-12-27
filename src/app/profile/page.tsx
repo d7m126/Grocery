@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { formatPhone } from "@/auth/phone";
+import { formatContact } from "@/auth/phone";
 import { requireUser } from "@/auth/session";
 import { InstallApp } from "@/components/install-app";
 import { NameForm } from "@/components/name-form";
@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProfilePage() {
-  const { id, phone, name } = await requireUser("/profile");
+  const { id, phone, email, name } = await requireUser("/profile");
   const { profile } = await getMessages();
 
   return (
@@ -30,9 +30,9 @@ export default async function ProfilePage() {
         {profile.contacts}
       </Link>
       <div className={styles.card}>
-        <p className={styles.label}>{profile.phone}</p>
+        <p className={styles.label}>{phone ? profile.phone : profile.email}</p>
         <p className={styles.phone}>
-          <bdi dir="ltr">{formatPhone(phone)}</bdi>
+          <bdi dir="ltr">{formatContact({ phone, email })}</bdi>
         </p>
       </div>
       <InstallApp />

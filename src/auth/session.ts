@@ -12,7 +12,13 @@ import { SESSION_SECONDS, sessionCookie, sessionCookieOptions } from "./session-
 const EXTEND_AFTER_MS = 24 * 60 * 60_000;
 
 /** Whoever is signed in. New users have no name yet. */
-export type SessionUser = { id: string; phone: string; name: string | null };
+export type SessionUser = {
+  id: string;
+  /** Null for a Google account, which has an email instead. */
+  phone: string | null;
+  email: string | null;
+  name: string | null;
+};
 
 /** A signed-in user with a complete profile. */
 export type CurrentUser = SessionUser & { name: string };
@@ -29,7 +35,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const tokenHash = hashToken(token);
   const session = await getPrisma().session.findUnique({
     where: { tokenHash },
-    select: { expiresAt: true, user: { select: { id: true, phone: true, name: true } } },
+    select: { expiresAt: true, user: { select: { id: true, phone: true, email: true, name: true } } },
   });
   if (!session || session.expiresAt.getTime() <= Date.now()) return null;
 

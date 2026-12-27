@@ -35,6 +35,8 @@ beforeEach(() => {
   secrets = ["uid-SECRET-SUBJECT"];
   vi.stubEnv("SIGN_IN_MODE", "firebase");
   vi.stubEnv("FIREBASE_PROJECT_ID", PROJECT);
+  // These are about sign-in by phone, which is off without this.
+  vi.stubEnv("SMS_SIGN_IN", "on");
   vi.stubGlobal("fetch", google);
   logs = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
     vi.spyOn(console, level).mockImplementation(() => {}),
@@ -92,7 +94,7 @@ describe("firebaseSignInAction", () => {
     expect(await sessions(phone)).toMatchObject([
       { tokenHash: createHash("sha256").update(cookie.value).digest("hex") },
     ]);
-    expect(await getCurrentUser()).toEqual({ id: user.id, phone, name: null });
+    expect(await getCurrentUser()).toEqual({ id: user.id, phone, email: null, name: null });
   });
 
   it("signs in the existing account of the number and leaves it as it was", async () => {

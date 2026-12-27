@@ -17,7 +17,9 @@ export type SignInState = {
 export type FirebaseSignInResult = {
   /**
    * invalidToken: sign in with Firebase again. numberNotAllowed: not a Saudi
-   * mobile number. unavailable: our side cannot check or save it right now.
+   * mobile number. accountDisabled: a Google account without a verified email
+   * that can be used. emailTaken: a Google account whose email is that of another
+   * account here. unavailable: our side cannot check or save it right now.
    */
-  error: "invalidToken" | "numberNotAllowed" | "unavailable";
+  error: "invalidToken" | "numberNotAllowed" | "accountDisabled" | "emailTaken" | "unavailable";
 };

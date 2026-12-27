@@ -7,6 +7,7 @@ import {
   getAuthSecret,
   sendLimits,
   signInMode,
+  smsSignIn,
   trustedProxyHops,
 } from "@/auth/config";
 
@@ -23,7 +24,10 @@ export function checkSettings() {
   databasePoolMax();
   trustedProxyHops();
   const mode = signInMode();
-  if (mode === "firebase") firebaseWebConfig();
+  if (mode === "firebase") {
+    firebaseWebConfig();
+    smsSignIn();
+  }
   if (mode === "code") checkCodeSettings();
 }
 

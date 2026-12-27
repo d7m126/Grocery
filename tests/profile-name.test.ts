@@ -93,7 +93,7 @@ describe("saving a name", () => {
     await expect(save({ name: " Sara ", next: "/inbox" })).rejects.toMatchObject(redirectTo("/inbox"));
 
     expect(await stored(user.id)).toBe("Sara");
-    expect(await requireUser("/inbox")).toEqual({ id: user.id, phone: user.phone, name: "Sara" });
+    expect(await requireUser("/inbox")).toEqual({ id: user.id, phone: user.phone, email: null, name: "Sara" });
   });
 
   it("never redirects to another site", async () => {

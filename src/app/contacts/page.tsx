@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { countryOptions } from "@/auth/countries";
-import { defaultCountry, formatPhone } from "@/auth/phone";
+import { defaultCountry, formatContact, formatPhone } from "@/auth/phone";
 import styles from "@/app/lists/lists.module.css";
 import { requireUser } from "@/auth/session";
 import { PageOwner } from "@/components/page-owner";
@@ -22,8 +22,9 @@ export default async function ContactsPage() {
   const { incoming, outgoing, contacts, blocked } = await contactsOverview(user);
 
   // Numbers are formatted here: the browser does not get the phone library.
-  const formatted = <T extends { phone: string }>(rows: T[]) =>
-    rows.map((row) => ({ ...row, phone: formatPhone(row.phone) }));
+  // Someone without a number is shown with their email.
+  const formatted = <T extends { phone: string | null; email: string | null }>(rows: T[]) =>
+    rows.map(({ email, ...row }) => ({ ...row, phone: formatContact({ ...row, email }) }));
 
   return (
     <>
@@ -36,7 +37,7 @@ export default async function ContactsPage() {
         countries={countryOptions(locale)}
         defaultCountry={defaultCountry}
         incoming={formatted(incoming)}
-        outgoing={formatted(outgoing)}
+        outgoing={outgoing.map((row) => ({ ...row, phone: formatPhone(row.phone) }))}
         contacts={formatted(contacts).sort((a, b) => a.name.localeCompare(b.name, locale))}
         blocked={formatted(blocked)}
       />

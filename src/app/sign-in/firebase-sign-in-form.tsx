@@ -38,7 +38,16 @@ export function FirebaseSignInForm({
   config,
   countries,
   next,
-}: Readonly<{ config: FirebaseWebConfig; countries: CountryOption[]; next: string }>) {
+  blocked,
+  onPending,
+}: Readonly<{
+  config: FirebaseWebConfig;
+  countries: CountryOption[];
+  next: string;
+  /** While the sign-in with Google is being finished. */
+  blocked: boolean;
+  onPending: (pending: boolean) => void;
+}>) {
   const { signIn } = useMessages();
   const locale = useLocale();
   const hydrated = useHydrated();
@@ -87,14 +96,16 @@ export function FirebaseSignInForm({
     setView(({ id }) => ({ id: id + 1, step, phone, ...rest }));
 
   async function once(work: () => Promise<void>) {
-    if (busy.current) return;
+    if (busy.current || blocked) return;
     busy.current = true;
     setPending(true);
+    onPending(true);
     try {
       await work();
     } finally {
       busy.current = false;
       setPending(false);
+      onPending(false);
     }
   }
 
@@ -215,9 +226,6 @@ export function FirebaseSignInForm({
 
   return (
     <div className={styles.step}>
-      <noscript>
-        <p className={styles.error}>{signIn.needsJavaScript}</p>
-      </noscript>
       <div className={`${styles.step} ${styles.needsScript}`}>
         {view.step === "phone" ? (
           <form key={view.id} onSubmit={(event: FormEvent) => {
@@ -246,7 +254,7 @@ export function FirebaseSignInForm({
             />
             {errorMessage}
             {lateCode}
-            <button type="submit" className={styles.primary} disabled={!hydrated || pending}>
+            <button type="submit" className={styles.primary} disabled={!hydrated || pending || blocked}>
               {signIn.sendCode}
             </button>
             {cancel}
@@ -276,7 +284,7 @@ export function FirebaseSignInForm({
               />
               {errorMessage}
               {lateCode}
-              <button type="submit" className={styles.primary} disabled={pending}>
+              <button type="submit" className={styles.primary} disabled={pending || blocked}>
                 {signIn.verify}
               </button>
             </form>
@@ -290,7 +298,7 @@ export function FirebaseSignInForm({
                 type="button"
                 className={styles.secondary}
                 onClick={() => send(view.phone)}
-                disabled={pending || wait > 0}
+                disabled={pending || blocked || wait > 0}
                 aria-describedby={wait > 0 ? "resend-wait" : undefined}
               >
                 {signIn.resend}

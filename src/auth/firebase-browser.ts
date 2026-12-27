@@ -1,12 +1,16 @@
-// For the browser, in Firebase mode: asks Firebase to send and check the SMS
-// code. Import it only dynamically: it brings the Firebase SDK and the phone
+// For the browser, in Firebase mode: signs in with Google, or asks Firebase to
+// send and check the SMS code. Import it only dynamically: it brings the Firebase SDK and the phone
 // number rules with it.
 import { getApps, initializeApp } from "firebase/app";
 import {
+  browserPopupRedirectResolver,
+  GoogleAuthProvider,
   initializeAuth,
   inMemoryPersistence,
+  onAuthStateChanged,
   RecaptchaVerifier,
   signInWithPhoneNumber,
+  signInWithPopup,
   signOut,
   type Auth,
 } from "firebase/auth";
@@ -46,22 +50,96 @@ const ERRORS: Record<string, ErrorKey> = {
   "auth/user-disabled": "numberNotAllowed",
 };
 
-/** The message for a failure. Only its code is logged: no number or token. */
-export function errorKey(error: unknown): ErrorKey {
+/** Only the code of a failure is logged: no number, email or token. */
+function codeOf(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
   console.warn("Firebase sign-in failed:", typeof code === "string" ? code : "no code");
+  return typeof code === "string" ? code : "";
+}
+
+/** The message for a failure. */
+export function errorKey(error: unknown): ErrorKey {
+  const code = codeOf(error);
   if (!navigator.onLine) return "offline";
-  return (typeof code === "string" && ERRORS[code]) || "unavailable";
+  return ERRORS[code] || "unavailable";
+}
+
+// The window was closed, or another one was opened: no message.
+const QUIET = [
+  "auth/popup-closed-by-user",
+  "auth/cancelled-popup-request",
+  "auth/user-cancelled",
+];
+
+const GOOGLE_ERRORS: Record<string, ErrorKey> = {
+  "auth/popup-blocked": "popupBlocked",
+  "auth/network-request-failed": "offline",
+  "auth/timeout": "offline",
+  "auth/too-many-requests": "tooManyTries",
+  "auth/user-disabled": "accountDisabled",
+};
+
+/** The message for a failed Google sign-in; undefined if none is needed. */
+export function googleErrorKey(error: unknown): ErrorKey | undefined {
+  const code = codeOf(error);
+  if (QUIET.includes(code)) return undefined;
+  if (!navigator.onLine) return "offline";
+  return GOOGLE_ERRORS[code] || "unavailable";
 }
 
 let auth: Auth | undefined;
 
 function getFirebaseAuth(config: FirebaseWebConfig) {
   // In memory only, so that nothing of the sign-in stays on a shared phone.
-  auth ??= initializeAuth(getApps()[0] ?? initializeApp(config), {
+  if (auth) return auth;
+  const created = initializeAuth(getApps()[0] ?? initializeApp(config), {
     persistence: inMemoryPersistence,
+    // For the Google window.
+    popupRedirectResolver: browserPopupRedirectResolver,
   });
-  return auth;
+  // Nobody stays signed in, also not by a try that a second tap replaced while
+  // its token was on the way. Later, so that the try at work has read its token.
+  onAuthStateChanged(created, (user) => {
+    if (user) setTimeout(() => void signOut(created));
+  });
+  return (auth = created);
+}
+
+// Longer than this, getting ready counts as failed.
+const PREPARE_MILLISECONDS = 15_000;
+
+/**
+ * Gets Google sign-in ready and returns what signs in and gives the ID token.
+ * Call that straight from the tap, with nothing awaited before it, or Safari
+ * blocks the window.
+ */
+export async function prepareGoogle(config: FirebaseWebConfig) {
+  const auth = getFirebaseAuth(config);
+  // Also waits for what the window needs, which is loaded early on phones; it
+  // does not fail if that could not be loaded.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      auth.authStateReady(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), PREPARE_MILLISECONDS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+  const provider = new GoogleAuthProvider();
+  // A phone may be shared: always ask which account.
+  provider.setCustomParameters({ prompt: "select_account" });
+  return async (locale: Locale) => {
+    auth.languageCode = locale;
+    const { user } = await signInWithPopup(auth, provider);
+    try {
+      return await user.getIdToken();
+    } finally {
+      await signOut(auth);
+    }
+  };
 }
 
 const robotCheckFailed = { code: "auth/captcha-check-failed" };

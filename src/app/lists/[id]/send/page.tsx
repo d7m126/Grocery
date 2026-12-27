@@ -5,7 +5,7 @@ import Link from "next/link";
 import styles from "@/app/lists/lists.module.css";
 import NotFound from "@/app/not-found";
 import form from "@/app/sign-in/sign-in-form.module.css";
-import { formatPhone } from "@/auth/phone";
+import { formatContact } from "@/auth/phone";
 import { requireUser } from "@/auth/session";
 import { PageOwner } from "@/components/page-owner";
 import { listContacts } from "@/contacts/contacts";
@@ -36,7 +36,7 @@ export default async function SendPage({ params }: Readonly<{ params: Promise<{ 
   const locale = await getLocale();
   const { sending: texts, lists } = await getMessages();
   const contacts = (await listContacts(user.id))
-    .map((person) => ({ ...person, phone: formatPhone(person.phone) }))
+    .map((person) => ({ id: person.id, name: person.name, phone: formatContact(person) }))
     .sort((a, b) => a.name.localeCompare(b.name, locale));
 
   return (

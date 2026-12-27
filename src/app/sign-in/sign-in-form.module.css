@@ -9,6 +9,10 @@
   gap: var(--space-4);
 }
 
+.step p.or {
+  text-align: center;
+}
+
 .step p {
   margin: 0;
 }

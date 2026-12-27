@@ -23,6 +23,7 @@ function settings(values: Record<string, string | undefined>) {
     "SIGN_IN_MODE",
     "FIREBASE_PROJECT_ID",
     "FIREBASE_API_KEY",
+    "SMS_SIGN_IN",
     "AUTH_SECRET",
     "SMS_PROVIDER",
     "SMS_LIMIT_PER_IP_PER_HOUR",
@@ -262,5 +263,23 @@ describe("register (start of the server)", () => {
     vi.stubEnv("NEXT_RUNTIME", runtime);
     await register();
     expect(said()).toEqual([]);
+  });
+});
+
+describe("SMS_SIGN_IN", () => {
+  it.each([undefined, "", "  ", "on", "off", " on\n"])("is accepted as %j without a word", (value) => {
+    expect(run({ ...firebase, SMS_SIGN_IN: value })).toBe("");
+  });
+
+  it.each(["yes", "ON", "On", "true", "1", `on ${SECRET}`])(
+    "is named in the log when it is %j, without the value",
+    (value) => {
+      const lines = run({ ...firebase, SMS_SIGN_IN: value });
+      expect(lines).toBe('SMS_SIGN_IN must be "on" or "off"; it is off. See README.md.');
+    },
+  );
+
+  it("is not looked at in code mode", () => {
+    expect(run({ ...code, SMS_SIGN_IN: "yes" })).not.toContain("SMS_SIGN_IN");
   });
 });

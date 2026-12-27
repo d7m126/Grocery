@@ -12,9 +12,9 @@ export const MAX_REQUESTS_PER_DAY = 20;
 
 const DAY_MS = 24 * 60 * 60_000;
 
-type Me = { id: string; phone: string };
+type Me = { id: string; phone: string | null };
 
-export type Person = { id: string; name: string; phone: string };
+export type Person = { id: string; name: string; phone: string | null; email: string | null };
 
 export type AddResult =
   | "sent"
@@ -31,9 +31,20 @@ export type AcceptResult = "accepted" | "notFound" | "contactLimit" | "cannotAcc
 
 type Tx = Prisma.TransactionClient;
 
+/** What a user's changes are locked by. */
+export const lockKey = (user: Me) => user.phone ?? user.id;
+
 /**
- * Holds off every other change involving any of these numbers until the
- * transaction ends.
+ * Matches the requests sent to this number. Never those of others when there is
+ * no number: an empty list matches nothing.
+ */
+export const sentTo = (phone: string | null) => ({
+  phone: { in: phone === null ? [] : [phone] },
+});
+
+/**
+ * Holds off every other change involving any of these numbers, or users without
+ * one (see lockKey), until the transaction ends.
  */
 export async function lockPhones(tx: Tx, phones: string[]) {
   // Always in the same order, so that two requests cannot deadlock.
@@ -91,8 +102,8 @@ async function connect(
   await tx.contactRequest.deleteMany({
     where: {
       OR: [
-        { senderId: me.id, phone: other.phone },
-        { senderId: other.id, phone: me.phone },
+        { senderId: me.id, ...sentTo(other.phone) },
+        { senderId: other.id, ...sentTo(me.phone) },
       ],
     },
   });
@@ -103,7 +114,7 @@ async function connect(
 export async function addContact(me: Me, phone: string): Promise<AddResult> {
   if (phone === me.phone) return "self";
 
-  return locked([me.phone, phone], async (tx): Promise<AddResult> => {
+  return locked([lockKey(me), phone], async (tx): Promise<AddResult> => {
     const other = await tx.user.findUnique({
       where: { phone },
       select: { id: true, phone: true },
@@ -115,7 +126,7 @@ export async function addContact(me: Me, phone: string): Promise<AddResult> {
 
       // Their request is waiting for me: asking them is accepting it.
       const theirs = await tx.contactRequest.findFirst({
-        where: { senderId: other.id, phone: me.phone, hiddenAt: null },
+        where: { senderId: other.id, ...sentTo(me.phone), hiddenAt: null },
       });
       if (theirs) {
         const result = await connect(tx, me, other);
@@ -149,7 +160,7 @@ export async function addContact(me: Me, phone: string): Promise<AddResult> {
 /** A request that `me` received, with its sender. */
 const received = (tx: Tx, me: Me, requestId: string) =>
   tx.contactRequest.findFirst({
-    where: { id: requestId, phone: me.phone },
+    where: { id: requestId, ...sentTo(me.phone) },
     select: { hiddenAt: true, sender: { select: { id: true, phone: true } } },
   });
 
@@ -163,7 +174,7 @@ async function withReceived<T>(
   const found = await received(getPrisma(), me, requestId);
   if (!found) return "notFound";
 
-  return locked([me.phone, found.sender.phone], async (tx) => {
+  return locked([lockKey(me), lockKey(found.sender)], async (tx) => {
     // It may be gone by the time the lock is ours.
     const request = await received(tx, me, requestId);
     return request ? work(tx, request) : "notFound";
@@ -195,7 +206,7 @@ export async function cancelRequest(
   const found = await getPrisma().contactRequest.findFirst({ where });
   if (!found) return "notFound";
 
-  return locked([me.phone, found.phone], async (tx) => {
+  return locked([lockKey(me), found.phone], async (tx) => {
     const { count } = await tx.contactRequest.deleteMany({ where });
     return count ? "cancelled" : "notFound";
   });
@@ -205,11 +216,11 @@ export async function removeContact(me: Me, userId: string): Promise<"removed" |
   if (!isId(userId)) return "notFound";
   const other = await getPrisma().user.findUnique({
     where: { id: userId },
-    select: { phone: true },
+    select: { id: true, phone: true },
   });
   if (!other) return "notFound";
 
-  return locked([me.phone, other.phone], async (tx) => {
+  return locked([lockKey(me), lockKey(other)], async (tx) => {
     const { count } = await tx.contact.deleteMany({ where: pair(me.id, userId) });
     if (count) await withdrawBetween(tx, me.id, userId);
     return count ? "removed" : "notFound";
@@ -224,10 +235,10 @@ async function block(tx: Tx, me: Me, other: Me) {
   });
   await tx.contact.deleteMany({ where: pair(me.id, other.id) });
   await withdrawBetween(tx, me.id, other.id);
-  await tx.contactRequest.deleteMany({ where: { senderId: me.id, phone: other.phone } });
+  await tx.contactRequest.deleteMany({ where: { senderId: me.id, ...sentTo(other.phone) } });
   // Kept, so that they still see it as waiting.
   await tx.contactRequest.updateMany({
-    where: { senderId: other.id, phone: me.phone, hiddenAt: null },
+    where: { senderId: other.id, ...sentTo(me.phone), hiddenAt: null },
     data: { hiddenAt: new Date() },
   });
 }
@@ -254,7 +265,7 @@ export async function blockContact(me: Me, userId: string): Promise<"blocked" | 
   });
   if (!other) return "notFound";
 
-  return locked([me.phone, other.phone], async (tx) => {
+  return locked([lockKey(me), lockKey(other)], async (tx) => {
     if (!(await contactOf(tx, me.id, other.id)) && !(await blockOf(tx, me.id, other.id))) {
       return "notFound" as const;
     }
@@ -272,10 +283,10 @@ export async function unblock(me: Me, userId: string): Promise<"unblocked" | "no
   return count ? "unblocked" : "notFound";
 }
 
-const person = { select: { id: true, name: true, phone: true } } as const;
+const person = { select: { id: true, name: true, phone: true, email: true } } as const;
 
 // Everyone who sent a request, or is a contact or blocked, has given a name.
-const named = (user: { id: string; name: string | null; phone: string }): Person => ({
+const named = (user: Omit<Person, "name"> & { name: string | null }): Person => ({
   ...user,
   name: user.name ?? "",
 });
@@ -299,7 +310,7 @@ export async function contactsOverview(me: Me) {
   const newestFirst = { createdAt: "desc" } as const;
   const [incoming, outgoing, contacts, blocked] = await Promise.all([
     getPrisma().contactRequest.findMany({
-      where: { phone: me.phone, hiddenAt: null },
+      where: { ...sentTo(me.phone), hiddenAt: null },
       orderBy: newestFirst,
       select: { id: true, sender: person },
     }),

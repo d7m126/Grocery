@@ -88,6 +88,9 @@ async function refusal(url: string) {
 const databaseName = () => database().url.pathname.slice(1);
 const NAME_MISMATCH = /altnames|ERR_TLS_CERT_ALTNAME_INVALID/i;
 const UNTRUSTED = /self.signed|unable to verify|DEPTH_ZERO/i;
+// What database-tls-child.mjs prints: the refusal must be about the certificate.
+const CHILD_NAME_MISMATCH = /^refused: [\s\S]*does not match certificate's altnames/;
+const CHILD_UNTRUSTED = /^refused: [\s\S]*self.signed certificate/;
 
 describe("databaseTlsName", () => {
   it.each([undefined, "", "   "])("is null when the setting is %j", (value) => {
@@ -210,7 +213,9 @@ describe("with DATABASE_TLS_NAME", () => {
     vi.spyOn(process, "emitWarning").mockImplementation(() => {});
     const fake = await server(other);
 
-    await refusal(address(fake.port, "sslmode=require&sslnegotiation=direct"));
+    // Trusted, so that only the name can be what is refused.
+    const url = trusting(other, fake.port, "sslmode=require&sslnegotiation=direct");
+    expect(await refusal(url)).toMatch(NAME_MISMATCH);
     expect(fake.startups).toEqual([]);
   });
 
@@ -435,9 +440,9 @@ describe("with the authority in NODE_EXTRA_CA_CERTS, as on the server", () => {
 
   it("refuses another name, and another authority", async () => {
     const wrong = await server(other);
-    expect(await started(address(wrong.port, "sslmode=require"), other)).toMatch(/^refused: /);
+    expect(await started(address(wrong.port, "sslmode=require"), other)).toMatch(CHILD_NAME_MISMATCH);
     const stranger = await server(untrusted);
-    expect(await started(address(stranger.port, "sslmode=require"), right)).toMatch(/^refused: /);
+    expect(await started(address(stranger.port, "sslmode=require"), right)).toMatch(CHILD_UNTRUSTED);
     expect([...wrong.startups, ...stranger.startups]).toEqual([]);
   }, 60_000);
 
@@ -446,7 +451,7 @@ describe("with the authority in NODE_EXTRA_CA_CERTS, as on the server", () => {
     const good = await server(right);
     expect(await started(address(good.port), right)).toBe("connected\n");
     const wrong = await server(forIp);
-    expect(await started(address(wrong.port), forIp)).toMatch(/^refused: /);
+    expect(await started(address(wrong.port), forIp)).toMatch(CHILD_NAME_MISMATCH);
     expect(good.direct).toBeGreaterThan(0);
     expect(wrong.direct).toBeGreaterThan(0);
     expect(wrong.startups).toEqual([]);
@@ -456,7 +461,7 @@ describe("with the authority in NODE_EXTRA_CA_CERTS, as on the server", () => {
     const fake = await server(forIp);
     const url = address(fake.port, "sslmode=require&sslnegotiation=direct");
 
-    expect(await started(url, forIp)).toMatch(/^refused: /);
+    expect(await started(url, forIp)).toMatch(CHILD_NAME_MISMATCH);
     expect(fake.startups).toEqual([]);
   }, 40_000);
 });

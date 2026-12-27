@@ -7,7 +7,7 @@
 // an invited person is in another household.
 import { createHash, randomUUID } from "node:crypto";
 
-import { lockPhones, listContacts, pair } from "@/contacts/contacts";
+import { lockKey, lockPhones, listContacts, pair } from "@/contacts/contacts";
 import type { Prisma } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/prisma";
 import { isId, keyedId, listLists, lockHousehold } from "@/lists/lists";
@@ -18,7 +18,7 @@ export const MAX_INVITES_PER_DAY = 50;
 
 const DAY_MS = 24 * 60 * 60_000;
 
-type Me = { id: string; phone: string };
+type Me = { id: string; phone: string | null };
 type Tx = Prisma.TransactionClient;
 
 /** Requests queue for the locks, so allow more than the default 2 seconds. */
@@ -118,7 +118,7 @@ export async function invite(
 
   return transaction(async (tx): Promise<InviteResult> => {
     // The locks of contact changes first, then the household's.
-    await lockPhones(tx, [me.phone, recipient.phone]);
+    await lockPhones(tx, [lockKey(me), lockKey(recipient)]);
     await lockHousehold(tx, householdId);
     if ((await ownerOf(tx, householdId)) !== me.id) return "gone";
     if (!(await tx.contact.findUnique({ where: { userAId_userBId: pair(me.id, recipient.id) } }))) {
@@ -178,7 +178,7 @@ export async function acceptInvite(
   const found = isId(id)
     ? await getPrisma().householdInvite.findFirst({
         where,
-        select: { householdId: true, sender: { select: { phone: true } } },
+        select: { householdId: true, sender: { select: { id: true, phone: true } } },
       })
     : null;
   // Also the answer to accepting twice.
@@ -188,7 +188,7 @@ export async function acceptInvite(
 
   const accept = async (tx: Tx): Promise<AcceptResult> => {
     // As for inviting, so that the contact cannot end meanwhile.
-    await lockPhones(tx, [me.phone, found.sender.phone]);
+    await lockPhones(tx, [lockKey(me), lockKey(found.sender)]);
     await lockHousehold(tx, found.householdId);
     if (!(await tx.householdInvite.findFirst({ where, select: { id: true } }))) {
       return already(tx);

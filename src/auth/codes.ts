@@ -76,6 +76,44 @@ export async function userForPhone(phone: string): Promise<string> {
   return id;
 }
 
+/**
+ * The account of a Google sign-in, made on the first one. It is found by the
+ * Google ID only: an email can pass to someone else. Null if the account would
+ * be new but its email is another account's, which is then not taken over.
+ */
+export async function userForGoogle({
+  googleId,
+  email,
+}: {
+  googleId: string;
+  email: string;
+}): Promise<string | null> {
+  const id = await getPrisma().$transaction(async (tx) => {
+    // So that sign-ins at the same time make one account.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(6, hashtext(${googleId}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(7, hashtext(${email}))`;
+    const mine = await tx.user.findUnique({
+      where: { googleId },
+      select: { id: true, email: true },
+    });
+    if (mine?.email === email) return mine.id;
+    const taken = await tx.user.findUnique({ where: { email }, select: { id: true } });
+    if (mine) {
+      // Their own account, so they get in; it keeps the old email.
+      if (taken) console.warn("A new Google email is another account's and was not saved.");
+      else await tx.user.update({ where: { id: mine.id }, data: { email } });
+      return mine.id;
+    }
+    if (taken) {
+      console.warn("A Google sign-in was refused: its email is another account's.");
+      return null;
+    }
+    return (await tx.user.create({ data: { googleId, email }, select: { id: true } })).id;
+  }, transactionOptions);
+  await removeExpired();
+  return id;
+}
+
 /** Creates a code and sends it, if every limit allows. */
 export async function requestCode({
   phone,

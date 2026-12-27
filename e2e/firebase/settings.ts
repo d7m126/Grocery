@@ -8,6 +8,9 @@ import { pathToFileURL } from "node:url";
 
 export const port = 3101;
 export const firebaseURL = `http://localhost:${port}`;
+/** The same, with sign-in by SMS off. */
+export const smsOffPort = 3102;
+export const smsOffURL = `http://localhost:${smsOffPort}`;
 export const projectId = "demo-grocery";
 export const kid = "e2e-key";
 

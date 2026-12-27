@@ -36,6 +36,8 @@
 
 .row p {
   margin: 0;
+  /* A long email must not widen the page. */
+  overflow-wrap: anywhere;
 }
 
 /* Around an item that has a box of its own, which needs the width to keep its two
