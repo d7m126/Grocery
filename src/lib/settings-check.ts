@@ -2,6 +2,7 @@
 // Only names are printed, never values. It does not stop the server.
 import {
   databasePoolMax,
+  databaseTlsName,
   firebaseWebConfig,
   getAuthSecret,
   sendLimits,
@@ -10,7 +11,13 @@ import {
 } from "@/auth/config";
 
 export function checkSettings() {
-  checkDatabaseUrl();
+  let tlsName: string | null = null;
+  try {
+    tlsName = databaseTlsName();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+  }
+  checkDatabaseUrl(tlsName !== null);
 
   // These say so themselves when a value is wrong.
   databasePoolMax();
@@ -20,7 +27,7 @@ export function checkSettings() {
   if (mode === "code") checkCodeSettings();
 }
 
-function checkDatabaseUrl() {
+function checkDatabaseUrl(tlsNameSet: boolean) {
   const value = process.env.DATABASE_URL;
   if (!value) {
     console.error("DATABASE_URL is not set. Nothing can be saved or read. See README.md.");
@@ -42,13 +49,17 @@ function checkDatabaseUrl() {
     (url.searchParams.get("uselibpqcompat") === "true" &&
       (mode === "require" || mode === "prefer") &&
       !url.searchParams.get("sslrootcert"));
+  // With DATABASE_TLS_NAME the app does not use sslmode; the migration command does.
+  const only = tlsNameSet
+    ? " This applies only to the migration command, as DATABASE_TLS_NAME is set."
+    : "";
   if (mode === "disable") {
     console.warn(
-      "DATABASE_URL has sslmode=disable: the connection to the database is not encrypted. See README.md.",
+      `DATABASE_URL has sslmode=disable: the connection to the database is not encrypted.${only} See README.md.`,
     );
   } else if (unchecked) {
     console.warn(
-      `DATABASE_URL has sslmode=${mode}, with which the database's certificate is not checked. See README.md.`,
+      `DATABASE_URL has sslmode=${mode}, with which the database's certificate is not checked.${only} See README.md.`,
     );
   }
 }

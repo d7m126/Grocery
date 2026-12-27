@@ -73,6 +73,7 @@ The app reads its settings from the environment:
 | Setting | Meaning |
 | --- | --- |
 | `DATABASE_URL` | The database address |
+| `DATABASE_TLS_NAME` | Optional: the name in the database's certificate, if the address has another, see [TLS](#the-app-cannot-reach-the-database-tls) |
 | `DATABASE_POOL_MAX` | Optional: database connections kept open by each running copy, default 10 |
 | `SIGN_IN_MODE` | Optional: `code` (default) or `firebase`, see below |
 | `FIREBASE_PROJECT_ID` | The Firebase project, for `firebase` mode |
@@ -348,9 +349,22 @@ Your data is kept. `docker compose down -v` deletes it.
 ## Put the app online
 
 These steps use [Tarout](https://tarout.sa), a Saudi hosting service (servers in
-Dammam). **Nobody has deployed this app there yet.** What is written about Tarout
-comes from its command line tool's help, code and documentation and from its
-public pages. "To be checked" marks what those do not settle.
+Dammam). **The app has been deployed there**, on the free plan, by uploading the
+folder with `tarout up`. Confirmed then:
+
+- The free plan builds the app in about 6 to 9 minutes.
+- `tarout up` applies `.tarout/config.json`.
+- The release command applied the migrations, after the health check, and
+  `/api/health` answered.
+- The empty tables use about 0.4 MB of the free 2 MB database.
+
+**Not yet confirmed:** signing in with a real Firebase project, and connecting
+GitHub. An app that is not connected to GitHub is updated by running `tarout up`,
+which uploads the folder.
+
+The rest of what is written about Tarout comes from its command line tool's help,
+code and documentation and from its public pages. "To be checked" marks what
+those do not settle.
 
 The app has no SMS service of its own yet, so online it must use
 [Firebase](#firebase) to sign people in. Only Saudi mobile numbers can then sign
@@ -387,12 +401,15 @@ Add these to the app's environment variables:
 | Setting | Value | Where it comes from |
 | --- | --- | --- |
 | `DATABASE_URL` | the database address | Tarout, from step 2 |
+| `NODE_EXTRA_CA_CERTS` | `/app/db-ca.pem` | type it, see [TLS](#the-app-cannot-reach-the-database-tls) |
+| `DATABASE_TLS_NAME` | `db.tarout.app` | type it, see [TLS](#the-app-cannot-reach-the-database-tls) |
 | `SIGN_IN_MODE` | `firebase` | type it |
 | `FIREBASE_PROJECT_ID` | your project's ID | Firebase console, project settings |
 | `FIREBASE_API_KEY` | the web API key | Firebase console, the project's web app |
 
 Do not set `SMS_PROVIDER`. `AUTH_SECRET` and the SMS limits are only for our own
-codes. Leave `TRUSTED_PROXY_HOPS` unset (see step 7) and `PORT` to Tarout.
+codes. Leave `TRUSTED_PROXY_HOPS` unset (see step 7) and `PORT` to Tarout, which
+uses 3000.
 Never put a password or secret in a file in the repository.
 
 ### 4. Deploy with the release settings
@@ -409,7 +426,8 @@ npx -p @tarout/cli tarout login
 ```
 
 It keeps your sign-in in the project's `.tarout` folder, in a file that git
-ignores. Never commit it.
+ignores. Never commit it, and do not use `tarout login --commit-token`: it
+commits that file, and anyone who clones the repository is then signed in as you.
 
 Then, **only once `DATABASE_URL` is listed** (step 2), deploy. Replace the three
 names; `--branch` is the branch to put online, `main` if you leave it out:
@@ -435,6 +453,9 @@ Tarout should then put every push to that branch online, so push there only what
 has been tested. That such a deploy still uses these settings is **to be
 checked**: look for the migration lines in its log after your first push. Run
 `tarout up` again whenever `.tarout/config.json` changes.
+
+Tarout builds the app with Railpack. It runs the health check before the release command, and a version whose health
+check fails does not go live.
 
 `npx -p @tarout/cli tarout build --explain --app NAME_OF_THE_APP` shows how
 Tarout would build the app. The Node.js version there must be 22.12 or newer. No
@@ -545,29 +566,59 @@ The database remembers it and refuses later releases (error P3009).
 ### The app cannot reach the database (TLS)
 
 A database reached over the internet must be encrypted and its certificate
-checked. The address that Tarout gives the app inside its own network may not use
-TLS: leave it as given unless `/api/health` fails and the log says
-"no encryption", "pg_hba.conf", "SSL required", "self-signed certificate" or
-"unable to verify the first certificate". Then add this to the end of
-`DATABASE_URL` (with `&` instead of `?` if it already has a `?`):
+checked.
 
+**On Tarout**, the address that the app is given inside its network has an IP
+address and `sslmode=require`, and the server's certificate is signed by its own
+authority and is for the name `db.tarout.app`, not for the IP address. Leave
+`DATABASE_URL` as given and set:
+
+```sh
+NODE_EXTRA_CA_CERTS="/app/db-ca.pem"
+DATABASE_TLS_NAME="db.tarout.app"
 ```
-?sslmode=verify-full&sslaccept=strict
-```
 
-The app checks the certificate with `sslmode`; the migration command only does
-with `sslaccept=strict`.
-
-If the database service signs with its own authority, as Tarout's outside address
-does, both also need its certificate file:
+The server runs the code from `/app`. `db-ca.pem` is that certificate: it is in
+this repository, is public, not a secret, and is valid until June 2036. It was
+fetched with:
 
 ```sh
 npx -p @tarout/cli tarout db ssl-cert NAME_OF_THE_DATABASE -o db-ca.pem
 ```
 
-- On the server: the certificate is public, not a secret, so it may be committed
-  to the repository. Set `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE` to its path
-  there (`db-ca.pem` if it is at the top of the project: to be checked).
+With `DATABASE_TLS_NAME` set, the app always uses TLS, whatever `sslmode` says,
+accepts only a certificate from a trusted authority and checks it against that
+name. Without TLS or with another certificate it does not connect.
+
+`NODE_EXTRA_CA_CERTS` makes the whole app trust that authority for every TLS
+connection it makes through Node, not only the one to the database.
+
+**The migration command does not use this setting.** With the address as given
+(`sslmode=require`), `npm run db:deploy` encrypts the connection but accepts
+**any** certificate, so it does not notice if something else answers in the
+database's place. On Tarout that connection stays inside Tarout's network.
+
+**Elsewhere**, if `/api/health` fails and the log says "no encryption",
+"pg_hba.conf", "SSL required", "self-signed certificate" or "unable to verify the
+first certificate", add this to the end of `DATABASE_URL` (with `&` instead of
+`?` if it already has a `?`):
+
+```
+?sslmode=verify-full&sslaccept=strict
+```
+
+If the log says "does not match certificate's altnames", the certificate is for
+another name than the one in the address: set `DATABASE_TLS_NAME` to the name in
+the certificate.
+
+The app checks the certificate with `sslmode`; the migration command only does
+with `sslaccept=strict`.
+
+For a certificate of the database service's own authority, as Tarout's outside
+address has, both also need its certificate file (`db-ca.pem` for Tarout):
+
+- On the server: set `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE` to its path
+  there.
 - `npx prisma` on your computer: add `&sslcert=` and the file's full path to the
   end of the address.
 - `psql` and `pg_dump`: leave `sslaccept` and `sslcert` out of the address, use

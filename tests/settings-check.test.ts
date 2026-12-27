@@ -17,6 +17,7 @@ let log: MockInstance;
 function settings(values: Record<string, string | undefined>) {
   for (const name of [
     "DATABASE_URL",
+    "DATABASE_TLS_NAME",
     "DATABASE_POOL_MAX",
     "TRUSTED_PROXY_HOPS",
     "SIGN_IN_MODE",
@@ -87,6 +88,8 @@ describe("checkSettings", () => {
     ["DATABASE_POOL_MAX", "-1"],
     ["DATABASE_POOL_MAX", "1.5"],
     ["TRUSTED_PROXY_HOPS", SECRET],
+    ["DATABASE_TLS_NAME", `${SECRET}:5432`],
+    ["DATABASE_TLS_NAME", "10.11.12.13"],
     ["SIGN_IN_MODE", SECRET],
   ])("names %s when it is %j, in both modes", (name, value) => {
     for (const base of [firebase, code]) {
@@ -94,6 +97,16 @@ describe("checkSettings", () => {
       vi.mocked(console.error).mockClear();
       expect(run({ ...base, [name]: value })).toContain(name);
     }
+  });
+
+  it("says only that DATABASE_TLS_NAME is not a host name, without its value", () => {
+    run({ ...firebase, DATABASE_TLS_NAME: "10.11.12.13" });
+    expect(said()).toEqual(["DATABASE_TLS_NAME is not a host name. See README.md."]);
+  });
+
+  it("says nothing about a good DATABASE_TLS_NAME", () => {
+    run({ ...firebase, DATABASE_TLS_NAME: "db.tarout.app" });
+    expect(said()).toEqual([]);
   });
 
   it("accepts postgres:// too", () => {
@@ -148,6 +161,43 @@ describe("checkSettings", () => {
   it("still reads sslmode in a socket address", () => {
     run({ ...firebase, DATABASE_URL: `postgresql://u:${SECRET}@/db?host=/tmp&sslmode=disable` });
     expect(said()).toEqual([NOT_ENCRYPTED]);
+  });
+
+  describe("sslmode warnings and DATABASE_TLS_NAME", () => {
+    const only = (warning: string) =>
+      warning.replace(
+        " See README.md.",
+        " This applies only to the migration command, as DATABASE_TLS_NAME is set. See README.md.",
+      );
+    const UNCHECKED = [
+      ["?sslmode=disable", NOT_ENCRYPTED],
+      ["?sslmode=no-verify", notChecked("no-verify")],
+      ["?uselibpqcompat=true&sslmode=require", notChecked("require")],
+    ];
+
+    it.each(UNCHECKED)("says with a name that %s is for migrations only", (query, warning) => {
+      run({ ...firebase, DATABASE_URL: address(query), DATABASE_TLS_NAME: "db.tarout.app" });
+      expect(said()).toEqual([only(warning)]);
+    });
+
+    it.each([undefined, "", "   "])("does not say so when the name is %j", (name) => {
+      for (const [query, warning] of UNCHECKED) {
+        vi.mocked(console.warn).mockClear();
+        run({ ...firebase, DATABASE_URL: address(query), DATABASE_TLS_NAME: name });
+        expect(said()).toEqual([warning]);
+      }
+    });
+
+    it.each(UNCHECKED)("does not say so of %s when the name is malformed", (query, warning) => {
+      run({ ...firebase, DATABASE_URL: address(query), DATABASE_TLS_NAME: `${SECRET}:5432` });
+      expect(error.mock.calls).toEqual([["DATABASE_TLS_NAME is not a host name. See README.md."]]);
+      expect(warn.mock.calls).toEqual([[warning]]);
+    });
+
+    it("adds no warning about a checked address", () => {
+      run({ ...firebase, DATABASE_TLS_NAME: "db.tarout.app" });
+      expect(said()).toEqual([]);
+    });
   });
 
   it("names both Firebase settings when both are wrong", () => {

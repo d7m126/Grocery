@@ -1,0 +1,16 @@
+# Tarout CLI files for this project.
+#
+# Just cloned this repo? Your Tarout login (auth.json) is not in git unless
+# `!auth.json` appears at the bottom of this file, so sign in with
+#   tarout login
+# or run `tarout deploy`, which signs you in and asks which app to use.
+# In CI, set TAROUT_TOKEN to a key from https://tarout.sa/dashboard/agent/keys
+#
+# auth.json     your login token. Kept out of git by default; to commit it
+#               so everyone with the repo shares one login, run
+#               `tarout login --commit-token` (private repos only).
+# project.json  which app this folder deploys to. Per machine, not committed.
+# config.json   the deploy contract. Committed.
+*
+!.gitignore
+!config.json

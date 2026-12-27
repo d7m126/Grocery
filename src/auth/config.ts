@@ -85,6 +85,21 @@ export function databasePoolMax(): number {
   return 10;
 }
 
+/**
+ * The name that the database's certificate must be for, when the address in
+ * DATABASE_URL is not that name. Null if unset. Throws rather than connect with
+ * a wrong value.
+ */
+export function databaseTlsName(): string | null {
+  const name = process.env.DATABASE_TLS_NAME?.trim();
+  if (!name) return null;
+  // A host name: not an address, and without a scheme, a port or a path.
+  if (!/^([a-z0-9-]+\.)*[a-z0-9-]*[a-z][a-z0-9-]*$/i.test(name)) {
+    throw new Error("DATABASE_TLS_NAME is not a host name. See README.md.");
+  }
+  return name;
+}
+
 /** How many proxies in front of the app add to X-Forwarded-For. */
 export function trustedProxyHops(): number {
   return wholeNumber("TRUSTED_PROXY_HOPS", 0);
