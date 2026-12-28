@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageHeader } from "@/components/page-header";
 import { getMessages } from "@/i18n/server";
 
 import styles from "./message-page.module.css";
@@ -14,7 +15,7 @@ export default async function NotFound() {
 
   return (
     <>
-      <h1>{notFound.title}</h1>
+      <PageHeader>{notFound.title}</PageHeader>
       <p>{notFound.text}</p>
       <Link href="/" className={styles.action}>
         {notFound.home}

@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext } from "@playwright/test";
 
-import { createSession, setLocale, signIn } from "./helpers";
+import { createSession, setLocale, signIn, switchLanguage } from "./helpers";
 
 const html = { en: '<html lang="en" dir="ltr"', ar: '<html lang="ar" dir="rtl"' };
 
@@ -59,22 +59,26 @@ test.describe("language switch", () => {
     page,
     context,
   }) => {
-    await page.goto("/household?from=test");
+    await page.goto("/profile?from=test");
     // Survives only if the page is not loaded again.
     await page.evaluate(() => Object.assign(window, { marker: true }));
+    // The row is named "Language", the language, and the one it switches to.
     const toArabic = page.getByRole("button", { name: "العربية" });
-    await expect(toArabic).toHaveAttribute("lang", "ar");
+    await expect(toArabic).toHaveAccessibleName(/Language.*English.*العربية/);
+    await expect(toArabic.getByText("العربية")).toHaveAttribute("lang", "ar");
 
-    await page.keyboard.press("Tab");
+    for (let i = 0; i < 12 && !(await toArabic.evaluate((b) => b === document.activeElement)); i++) {
+      await page.keyboard.press("Tab");
+    }
     await expect(toArabic).toBeFocused();
     await expect(toArabic).toHaveCSS("outline-style", "solid");
     await page.keyboard.press("Enter");
 
     await expect(page.locator("html")).toHaveAttribute("lang", "ar");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-    await expect(page).toHaveURL(/\/household\?from=test$/);
-    await expect(page).toHaveTitle("البيت | بقالة");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("البيت");
+    await expect(page).toHaveURL(/\/profile\?from=test$/);
+    await expect(page).toHaveTitle("حسابي | بقالة");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("حسابي");
     // The navigation is a client component and must follow too.
     await expect(page.getByRole("navigation", { name: "القائمة الرئيسية" })).toBeVisible();
     expect(await page.evaluate(() => "marker" in window)).toBe(true);
@@ -94,28 +98,49 @@ test.describe("language switch", () => {
     expect(days).toBeLessThan(366);
 
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("البيت");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("حسابي");
 
-    await page.getByRole("button", { name: "English" }).press("Space");
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Household");
+    await switchLanguage(page, "en", "Space");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Profile");
     expect((await localeCookie(context))!.value).toBe("en");
   });
 
-  for (const path of ["/", "/inbox", "/household", "/profile", "/no-such-page"]) {
-    test(`is on ${path} and keeps you there`, async ({ page }) => {
+  test("is in Profile only, for someone signed in", async ({ page }) => {
+    for (const path of ["/", "/lists/new", "/inbox", "/sent", "/household", "/contacts", "/no-such-page"]) {
+      await page.goto(path);
+      await expect(page.getByRole("button", { name: "العربية" }), path).toHaveCount(0);
+      await expect(page.getByRole("banner"), path).toHaveCount(0);
+      await expect(page.locator("h1"), path).toHaveCount(1);
+    }
+    await page.goto("/profile");
+    await expect(page.getByRole("button", { name: "العربية" })).toHaveCount(1);
+    await expect(page.getByRole("banner")).toHaveCount(0);
+  });
+
+  test("is on /profile and keeps you there", async ({ page }) => {
+    await page.goto("/profile");
+
+    await switchLanguage(page, "ar");
+
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    expect(new URL(page.url()).pathname).toBe("/profile");
+  });
+
+  for (const path of ["/sign-in", "/no-such-page"]) {
+    test(`is at the top of ${path} for a visitor and keeps you there`, async ({ page, context }) => {
+      await context.clearCookies({ name: "session" });
       await page.goto(path);
 
-      await page.getByRole("button", { name: "العربية" }).click();
+      await switchLanguage(page, "ar");
 
-      await expect(page.getByRole("button", { name: "English" })).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+      await expect(page.getByRole("banner").getByRole("button", { name: "English" })).toBeVisible();
       expect(new URL(page.url()).pathname).toBe(path);
     });
   }
 
   test("ignores a language it does not know", async ({ page, context }) => {
-    await page.goto("/");
+    await page.goto("/profile");
     await page.locator('input[name="locale"]').evaluate((input: HTMLInputElement) => {
       input.value = "fr";
     });
@@ -137,9 +162,8 @@ test.describe("language switch without JavaScript", () => {
     await signIn(context, baseURL!);
     await page.goto("/profile");
 
-    await page.getByRole("button", { name: "العربية" }).click();
+    await switchLanguage(page, "ar");
 
-    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
     await expect(page).toHaveURL(/\/profile$/);
   });
 });

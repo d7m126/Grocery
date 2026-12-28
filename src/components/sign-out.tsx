@@ -70,7 +70,7 @@ export function SignOut() {
       <button
         ref={button}
         type="submit"
-        className={own.signOut}
+        className={`${own.signOut} ${own.signOutRow}`}
         aria-disabled={step === "leaving" || undefined}
       >
         {texts.signOut}

@@ -204,8 +204,8 @@ through its lock so that the limits hold.
 ## Sending lists
 
 From a list, its owner sends a copy of it to contacts. Later changes to the list
-do not change the copy. Recipients find it in their Inbox and accept or decline
-it; senders follow it under Inbox, Sent.
+do not change the copy. Recipients find it in History (from Profile), under
+Received, and accept or decline it; senders follow it under History, Sent.
 
 A user can send 50 copies in 24 hours and have 10 waiting for one person. Ending
 a contact, by removing or blocking, withdraws the waiting lists between the two;
@@ -245,8 +245,9 @@ lock of the household, which also checks the membership. The rest is in
 
 ## Alerts and the home screen
 
-The tabs show how many received lists (Inbox), household invitations
-(Household) and contact requests (Profile) wait for an answer. They go away by
+The tabs are Lists, New list and Profile. Lists shows how many received lists
+wait for an answer; Profile shows how many contact requests and household
+invitations do, and its Contacts and Household rows show each. They go away by
 answering, not by looking. There are no push notifications. A visible page asks
 for the numbers about every 20 seconds at `/api/badges`; pages that already ask
 for changes get them with those requests instead (the `x-waiting` header). The

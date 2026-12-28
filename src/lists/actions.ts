@@ -22,11 +22,16 @@ export async function createListAction(
   _previous: NewListState,
   formData: FormData,
 ): Promise<NewListState> {
-  // Set on the household page: the list is then the household's.
+  // Set when "for the household" is chosen: the list is then the household's.
   const household = text(formData, "household");
-  const user = await requireUser(household ? "/household" : "/");
+  const user = await requireUser("/lists/new");
   const input = text(formData, "name");
-  const state: NewListState = { id: Date.now(), name: input, key: text(formData, "key") };
+  const state: NewListState = {
+    id: Date.now(),
+    name: input,
+    household,
+    key: text(formData, "key"),
+  };
 
   const parsed = parseListName(input);
   if ("error" in parsed) return { ...state, error: parsed.error };

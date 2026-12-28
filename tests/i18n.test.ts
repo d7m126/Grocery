@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { defaultLocale, direction, isLocale, pickLocale } from "@/i18n/locales";
 import { messages, type Messages } from "@/i18n/messages";
+import { formatCount } from "@/lists/format";
 
 describe("pickLocale", () => {
   it.each<[string | undefined, string | null, string]>([
@@ -85,5 +86,24 @@ describe("dictionaries", () => {
     const nested: Messages = { ...messages.ar, lists: { title: "", emptyTitle: "" } };
 
     expect([appName, topLevel, nested]).toHaveLength(3);
+  });
+});
+
+describe("the subtitles on Profile", () => {
+  it.each<["en" | "ar", number, string, string]>([
+    ["en", 0, "No people", "No new requests"],
+    ["en", 1, "1 person", "1 new request"],
+    ["en", 2, "2 people", "2 new requests"],
+    ["en", 11, "11 people", "11 new requests"],
+    ["ar", 0, "لا أحد", "لا طلبات جديدة"],
+    ["ar", 1, "شخص واحد", "طلب جديد"],
+    ["ar", 2, "شخصان", "طلبان جديدان"],
+    ["ar", 3, "٣ أشخاص", "٣ طلبات جديدة"],
+    ["ar", 11, "١١ شخصًا", "١١ طلبًا جديدًا"],
+    ["ar", 100, "١٠٠ شخص", "١٠٠ طلب جديد"],
+  ])("count in %s: %i", (locale, count, people, requests) => {
+    const { profile } = messages[locale];
+    expect(formatCount(locale, count, profile.people)).toBe(people);
+    expect(formatCount(locale, count, profile.newRequests)).toBe(requests);
   });
 });

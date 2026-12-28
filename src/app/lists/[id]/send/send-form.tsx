@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useActionState, useEffect, useRef, type FormEvent } from "react";
 
 import rows from "@/app/contacts/page.module.css";
-import lists from "@/app/lists/lists.module.css";
 import styles from "@/app/sign-in/sign-in-form.module.css";
+import big from "@/components/buttons.module.css";
 import { usePendingAdds } from "@/components/pending-adds";
 import { useMessages } from "@/i18n/client";
 import { mayFocus } from "@/lib/focus";
@@ -82,7 +82,7 @@ export function SendForm({
     return (
       <>
         <p>{texts.noContacts}</p>
-        <Link href="/contacts" className={lists.back}>
+        <Link href="/contacts" className={`${styles.secondary} ${big.big}`}>
           {contactTexts.title}
         </Link>
         {error}

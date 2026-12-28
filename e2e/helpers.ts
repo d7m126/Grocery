@@ -1,6 +1,9 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import type { BrowserContext, Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { Client, type QueryResultRow } from "pg";
+
+import { ar } from "../src/i18n/messages/ar";
+import { en } from "../src/i18n/messages/en";
 
 export type Locale = "en" | "ar";
 
@@ -138,4 +141,54 @@ export async function lowContrastTexts(page: Page) {
       })
       .filter(({ ratio, required }) => ratio < required);
   });
+}
+
+const messages = { en, ar };
+
+/**
+ * Makes a list on /lists/new and waits for its page; returns its ID. Also works
+ * without JavaScript. With `household`, the list is for the user's household.
+ */
+export async function createList(page: Page, locale: Locale, name: string, household = false) {
+  const t = messages[locale].lists;
+  await page.goto("/lists/new");
+  await page.getByLabel(t.newName, { exact: true }).fill(name);
+  if (household) await page.getByRole("radio", { name: t.forHousehold }).check();
+  await page.getByRole("button", { name: t.create, exact: true }).click();
+  const path = household ? "household/lists" : "lists";
+  await expect(page).toHaveURL(new RegExp(`/${path}/[0-9a-f-]{36}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  return page.url().split("/").pop()!;
+}
+
+/**
+ * Switches the language with the switch of the page that is shown: the one at
+ * the top for visitors, the row in Profile for someone signed in. The button is
+ * named after the language it switches to.
+ */
+export async function switchLanguage(page: Page, to: Locale, press?: string) {
+  const button = page.getByRole("button", { name: messages[to].languageName });
+  if (press) await button.press(press);
+  else await button.click();
+  await expect(page.locator("html")).toHaveAttribute("lang", to);
+}
+
+/** Changes the name in the sheet of the Profile page that is shown. */
+export async function editName(page: Page, locale: Locale, name: string, js = true) {
+  const m = messages[locale];
+  // Without JavaScript the sheet is part of the page.
+  if (js) await page.getByRole("button", { name: m.profile.edit, exact: true }).click();
+  await page.getByRole("textbox", { name: m.name.label, exact: true }).fill(name);
+  await page.getByRole("button", { name: m.name.save, exact: true }).click();
+}
+
+/**
+ * To a page under Profile (/contacts, /household, /inbox) by the tab and the
+ * row, without loading the page anew, so that what it keeps survives.
+ */
+export async function openFromProfile(page: Page, href: "/contacts" | "/household" | "/inbox") {
+  await page.getByRole("navigation").locator('a[href="/profile"]').click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await page.locator(`main a[href="${href}"]`).click();
+  await expect(page).toHaveURL((url) => url.pathname === href);
 }

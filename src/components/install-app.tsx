@@ -11,11 +11,15 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import rows from "@/app/contacts/page.module.css";
 import own from "@/app/profile/page.module.css";
 import styles from "@/app/sign-in/sign-in-form.module.css";
 import { useMessages } from "@/i18n/client";
 import { focusHeading } from "@/lib/focus";
+
+import big from "./buttons.module.css";
+import { ChevronIcon, InstallIcon } from "./icons";
+import { Sheet } from "./sheet";
+import sheet from "./sheet.module.css";
 
 // Not in TypeScript's list of events: only some browsers have it.
 type PromptEvent = Event & { prompt: () => Promise<unknown> };
@@ -68,48 +72,93 @@ const isStandalone = () =>
   window.matchMedia(standalone).matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
-/** Hidden once the app is opened from the home screen. */
+/** The row in Profile. Hidden once the app is opened from the home screen. */
 export function InstallApp() {
-  const texts = useMessages().install;
+  const messages = useMessages();
+  const texts = messages.install;
   const { prompt, installed, used } = useContext(Context);
   const opened = useSyncExternalStore(watch, isStandalone, () => false);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const [open, setOpen] = useState(false);
+  const row = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const clicked = useRef(false);
-  // The card goes once the app is installed, perhaps with the focus in it.
+  // All of it goes once the app is installed, perhaps with the focus in it.
   useEffect(() => {
     if (installed && clicked.current && document.activeElement === document.body) focusHeading();
   }, [installed]);
   if (opened || installed) return null;
 
   return (
-    <section className={`${own.card} ${own.install}`}>
-      <h2 ref={heading} tabIndex={-1}>
-        {texts.title}
-      </h2>
-      <p>{texts.text}</p>
-      {prompt ? (
-        <div className={rows.actions}>
-          <button
-            type="button"
-            className={styles.primary}
-            onClick={() => {
-              void prompt.prompt();
-              // The button goes with its offer.
-              clicked.current = true;
-              heading.current?.focus();
-              // It works only once.
-              used();
-            }}
-          >
-            {texts.button}
-          </button>
+    <section className={own.install}>
+      <button
+        ref={row}
+        type="button"
+        className={own.row}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        <span className={own.circle}>
+          <InstallIcon />
+        </span>
+        <span className={own.texts}>
+          <span className={own.name}>{texts.title}</span>
+          <span className={own.detail}>{texts.rowText}</span>
+        </span>
+        <span className={own.chevron}>
+          <ChevronIcon />
+        </span>
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} opener={row} title={texts.title}>
+        <div ref={content} tabIndex={-1} className={own.instructions}>
+          {prompt ? (
+            <p className={sheet.text}>{texts.text}</p>
+          ) : (
+            <>
+              <p className={sheet.text}>
+                <b>{texts.iphoneName}</b> {texts.iphone}
+              </p>
+              <p className={sheet.text}>
+                <b>{texts.androidName}</b> {texts.android}
+              </p>
+            </>
+          )}
         </div>
-      ) : (
-        <>
-          <p className={styles.hint}>{texts.iphone}</p>
-          <p className={styles.hint}>{texts.android}</p>
-        </>
-      )}
+        <div className={`${sheet.actions} ${own.scripted}`}>
+          {prompt ? (
+            <>
+              <button
+                type="button"
+                className={`${styles.primary} ${big.big}`}
+                onClick={() => {
+                  void prompt.prompt();
+                  // The button goes with its offer.
+                  clicked.current = true;
+                  content.current?.focus();
+                  // It works only once.
+                  used();
+                }}
+              >
+                {texts.button}
+              </button>
+              <button
+                type="button"
+                className={`${big.big} ${big.cancel}`}
+                onClick={() => setOpen(false)}
+              >
+                {messages.cancel}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className={`${styles.primary} ${big.big}`}
+              onClick={() => setOpen(false)}
+            >
+              {messages.ok}
+            </button>
+          )}
+        </div>
+      </Sheet>
     </section>
   );
 }

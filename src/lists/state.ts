@@ -9,6 +9,8 @@ export type NewListState = {
   /** Changes with every answer, to move the focus. */
   id: number;
   name: string;
+  /** The choice of who it is for: the household's ID, or empty. */
+  household?: string;
   /** Sent with the form, so that sending it twice makes one list. */
   key: string;
   error?: ListError;

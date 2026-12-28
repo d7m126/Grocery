@@ -11,6 +11,7 @@ import {
   declineInvite,
   householdOf,
   householdOverview,
+  householdSummary,
   invite,
   leaveHousehold,
   removeMember,
@@ -561,5 +562,19 @@ describe("access", () => {
     expect((await send("not json")).status).toBe(400);
     expect((await send("x".repeat(3000))).status).toBe(413);
     expect((await send(JSON.stringify({ listId, itemId: plain.id, mark: "stolen", client: crypto.randomUUID(), seq: 1 }))).status).toBe(400);
+  });
+});
+
+describe("the household in short, for New list and Profile", () => {
+  it("gives the user's own household by name and size, or null", async () => {
+    const me = await newUser();
+    expect(await householdSummary(me.id)).toBeNull();
+    const { owner, members, householdId } = await home(2);
+    for (const user of [owner, ...members]) {
+      expect(await householdSummary(user.id)).toEqual({ id: householdId, name: "Home", members: 3 });
+    }
+    // An invitation does not make someone a member.
+    await invited(owner, householdId, me);
+    expect(await householdSummary(me.id)).toBeNull();
   });
 });

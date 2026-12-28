@@ -1,0 +1,73 @@
+.sheet {
+  inline-size: 100%;
+  max-inline-size: var(--column-width);
+  max-block-size: 90dvh;
+  overflow-y: auto;
+  margin: auto auto 0;
+  padding: 1.25rem var(--space-4) max(1.75rem, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 1.375rem 1.375rem 0 0;
+  background: var(--color-surface);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.sheet[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.sheet > * {
+  flex: none;
+}
+
+/* Not a variable: older browsers do not pass them on to the backdrop. */
+.sheet::backdrop {
+  background: rgb(15 25 20 / 50%);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.text {
+  margin: 0;
+}
+
+/* A form inside: bold labels and tall fields. */
+.fields label {
+  font-weight: 700;
+}
+
+.fields input {
+  min-block-size: 3.125rem;
+  border-radius: var(--radius-card);
+  font-size: 1.0625rem;
+}
+
+/* Side by side, or one under the other when they do not fit. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.actions > * {
+  flex: 1 1 8rem;
+}
+
+@media (scripting: none) {
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    position: static;
+    max-block-size: none;
+    margin: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+}

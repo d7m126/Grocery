@@ -9,6 +9,7 @@ import {
   signIn,
   tokenHash,
   type Locale,
+  switchLanguage,
 } from "./helpers";
 
 const texts = {
@@ -26,7 +27,7 @@ const texts = {
     name: "Your name",
     continue: "Continue",
     myName: "Sara",
-    inbox: "Inbox",
+    inbox: "History",
     profile: "Profile",
     invalidPhone: "Enter a valid mobile number.",
     invalidCode: "The code is 6 digits.",
@@ -50,7 +51,7 @@ const texts = {
     name: "اسمك",
     continue: "متابعة",
     myName: "سارة",
-    inbox: "الوارد",
+    inbox: "السجل",
     profile: "حسابي",
     invalidPhone: "أدخل رقم جوال صحيحًا.",
     invalidCode: "الرمز مكون من ٦ أرقام.",
@@ -129,6 +130,7 @@ for (const locale of ["en", "ar"] as const) {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(text.title);
       await expect(page.getByRole("navigation")).toHaveCount(0);
       await expect(button(page, text.other)).toBeVisible();
+      await expect(page.locator("h1")).toHaveCount(1);
       await expect(page.getByRole("combobox", { name: text.country })).toHaveValue("SA");
       const phoneField = field(page, text.phone);
       await expect(phoneField).toHaveAttribute("dir", "ltr");
@@ -188,7 +190,9 @@ for (const locale of ["en", "ar"] as const) {
       expect(await sessions()).toEqual([{ tokenHash: tokenHash(cookie.value) }]);
 
       await page.getByRole("navigation").getByRole("link", { name: text.profile }).click();
-      await expect(page.getByRole("main").locator("bdi")).toContainText("+966");
+      await expect(page.getByRole("main").locator("bdi[dir=ltr]")).toContainText("+966");
+      // Signed in, a page has its own header only.
+      await expect(page.getByRole("banner")).toHaveCount(0);
       await button(page, text.signOut).click();
 
       await expect(page).toHaveURL(`${baseURL}/sign-in`);
@@ -295,7 +299,7 @@ test.describe("visitors", () => {
       await page.goto(path);
       await expect(page).toHaveURL(`${baseURL}${target}`);
 
-      await button(page, "العربية").click();
+      await switchLanguage(page, "ar");
 
       await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(texts.ar.title);

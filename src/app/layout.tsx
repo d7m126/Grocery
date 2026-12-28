@@ -4,10 +4,10 @@ import { unstable_rethrow } from "next/navigation";
 import { waitingCounts } from "@/alerts/counts";
 import { noCounts } from "@/alerts/header";
 import { getCurrentUser, type SessionUser } from "@/auth/session";
+import { AppHeader } from "@/components/app-header";
 import { Badges } from "@/components/badges";
 import { BottomNav } from "@/components/bottom-nav";
 import { InstallPrompt } from "@/components/install-app";
-import { LanguageSwitch } from "@/components/language-switch";
 import { FailedAdds, PendingAdds } from "@/components/pending-adds";
 import { FailedMarks, PendingMarks } from "@/components/pending-marks";
 import { SignedOutNotice } from "@/components/signed-out-notice";
@@ -72,7 +72,6 @@ export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const locale = await getLocale();
-  const messages = await getMessages();
   const user = await signedInUser();
   const userId = user && user.id;
   const counts = await tabCounts(user);
@@ -88,15 +87,13 @@ export default async function RootLayout({
             <InstallPrompt>
               <PendingAdds userId={userId}>
                 <PendingMarks userId={userId}>
-                  <header className={styles.header}>
-                    <div className={styles.headerContent}>
-                      <span className={styles.appName}>{messages.appName}</span>
-                      <LanguageSwitch locale={locale} />
-                    </div>
+                  {/* No space inside: the style sheets look for it being empty. */}
+                  <div className={styles.header} data-top="">
+                    <AppHeader signedIn={Boolean(userId)} />
                     <FailedAdds />
                     <FailedMarks />
                     <SignedOutNotice />
-                  </header>
+                  </div>
                   <main className={styles.main}>{children}</main>
                   {userId && <BottomNav />}
                 </PendingMarks>

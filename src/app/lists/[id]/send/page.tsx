@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import styles from "@/app/lists/lists.module.css";
 import NotFound from "@/app/not-found";
 import form from "@/app/sign-in/sign-in-form.module.css";
 import { formatPhone } from "@/auth/phone";
 import { requireUser } from "@/auth/session";
+import { PageHeader } from "@/components/page-header";
 import { PageOwner } from "@/components/page-owner";
 import { listContacts } from "@/contacts/contacts";
 import { getLocale, getMessages } from "@/i18n/server";
@@ -42,10 +42,7 @@ export default async function SendPage({ params }: Readonly<{ params: Promise<{ 
   return (
     <>
       <PageOwner userId={user.id} />
-      <Link href={`${mine ? "" : "/household"}/lists/${list.id}`} className={styles.back}>
-        {texts.back}
-      </Link>
-      <h1>{texts.title}</h1>
+      <PageHeader back={`${mine ? "" : "/household"}/lists/${list.id}`}>{texts.title}</PageHeader>
       <p className={styles.wrap}>
         <bdi>{list.name}</bdi>
         {" · "}

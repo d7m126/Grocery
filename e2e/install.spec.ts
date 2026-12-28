@@ -78,8 +78,13 @@ test("an unknown or missing manifest language gives the default", async ({ reque
   expect(["en", "ar"]).toContain(fallback.lang);
 });
 
+/** The row in Profile with its sheet. */
 const section = (page: Page, locale: "en" | "ar") =>
-  page.locator("section").filter({ has: page.getByRole("heading", { name: m[locale].install.title, exact: true }) });
+  page.locator("main section").filter({ hasText: m[locale].install.title });
+const row = (page: Page, locale: "en" | "ar") =>
+  section(page, locale).getByRole("button", { name: m[locale].install.title });
+const sheet = (page: Page, locale: "en" | "ar") =>
+  page.getByRole("dialog", { name: m[locale].install.title, exact: true });
 
 /** As the browser does when it could install the app. */
 const offer = (page: Page) =>
@@ -105,17 +110,36 @@ for (const locale of ["en", "ar"] as const) {
     await page.getByRole("navigation").locator('a[href="/profile"]').click();
 
     const card = section(page, locale);
-    const install = card.getByRole("button", { name: t.button, exact: true });
-    await expect(card).toContainText(t.text);
-    await expect(card).not.toContainText(t.iphone);
+    await expect(sheet(page, locale)).toHaveCount(0);
+    await row(page, locale).click();
+    const dialog = sheet(page, locale);
+    const install = dialog.getByRole("button", { name: t.button, exact: true });
+    await expect(dialog).toContainText(t.text);
+    await expect(dialog).not.toContainText(t.iphone);
     expect((await install.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // Cancel leaves the offer, and the focus returns to the row.
+    await dialog.getByRole("button", { name: m[locale].cancel, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row(page, locale)).toBeFocused();
     expect(await prompted(page)).toBe(0);
+    await row(page, locale).click();
     await install.click();
     expect(await prompted(page)).toBe(1);
     // It works only once: back to the instructions.
     await expect(install).toHaveCount(0);
-    await expect(card).toContainText(t.iphone);
-    await expect(card).toContainText(t.android);
+    await expect(dialog).toContainText(t.iphone);
+    await expect(dialog).toContainText(t.android);
+    await dialog.getByRole("button", { name: m[locale].ok, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row(page, locale)).toBeFocused();
+    // And closed by Escape. Chromium reports the closing with the next frame,
+    // which has to pass before the sheet is opened again.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await row(page, locale).press("Enter");
+    await expect(dialog).toContainText(t.androidName);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(row(page, locale)).toBeFocused();
 
     await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
     await expect(card).toHaveCount(0);
@@ -130,6 +154,9 @@ for (const locale of ["en", "ar"] as const) {
     await expect(section(page, locale)).toContainText(t.iphone);
     await expect(section(page, locale)).toContainText(t.android);
     await expect(section(page, locale)).toBeVisible();
+    await expect(section(page, locale).getByText(t.iphone)).toBeVisible();
+    // Nothing that would need JavaScript.
+    await expect(section(page, locale).getByRole("button")).toHaveCount(0);
 
     // Opened from the home screen, the style sheet alone hides it. Chromium
     // cannot be made to report that mode, so the shipped rule is read.
@@ -177,17 +204,20 @@ test("a prompt offered before the page is interactive still gives the button, an
   await page.route("**/_next/static/**/*.js", (route) => (slow ? void scripts.push(route) : route.continue()));
   await page.goto("/profile", { waitUntil: "commit" });
   const card = section(page, "en");
-  await expect(card).toContainText(en.install.iphone);
+  await expect(row(page, "en")).toBeVisible();
   expect(await offer(page)).toBe(true);
   // Not yet: React has not run.
-  const install = card.getByRole("button", { name: en.install.button, exact: true });
+  const install = sheet(page, "en").getByRole("button", { name: en.install.button, exact: true });
   await expect(install).toHaveCount(0);
   slow = false;
   for (const route of scripts) await route.continue();
+  await page.waitForLoadState("networkidle");
 
+  await row(page, "en").press("Enter");
   await install.press("Enter");
   expect(await prompted(page)).toBe(1);
-  await expect(card.getByRole("heading")).toBeFocused();
+  // The button is gone; the focus stays in the sheet.
+  await expect(sheet(page, "en").locator('[tabindex="-1"]')).toBeFocused();
   await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
   await expect(card).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();

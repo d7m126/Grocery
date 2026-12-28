@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
 import { formatCount, formatNumber } from "../src/lists/format";
-import { lowContrastTexts, query, setLocale, signIn, signInOnPage, tokenHash, type Locale } from "./helpers";
+import { lowContrastTexts, openFromProfile, query, setLocale, signIn, signInOnPage, switchLanguage, tokenHash, type Locale } from "./helpers";
 
 // Long names without spaces are the worst case for a narrow screen.
 const data = {
@@ -81,7 +81,11 @@ const warnsOnLeave = (page: Page) =>
     window.dispatchEvent(event);
     return event.defaultPrevented;
   });
-const navigate = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name }).click();
+/** To Lists by its tab, or to History through Profile. */
+const navigate = (page: Page, name: string) =>
+  name === en.inbox.title || name === ar.inbox.title
+    ? openFromProfile(page, "/inbox")
+    : page.getByRole("navigation").getByRole("link", { name }).click();
 const loaded = (page: Page) => page.waitForLoadState("networkidle");
 /** Within a few polls. */
 const soon = { timeout: 12_000 };
@@ -383,7 +387,8 @@ test("failed marks are forgotten on signing out and when someone else is signed 
 
   // Someone else signs in in this browser; the next fresh layout shows it.
   await b.context.addCookies([{ name: "session", value: a.token, url: baseURL! }]);
-  await b.page.getByText(data.en.other, { exact: true }).click();
+  await navigate(b.page, en.profile.title);
+  await switchLanguage(b.page, "ar");
   await expect(b.page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(b.page.getByRole("region", { name: ar.shopping.listNotSaved })).toHaveCount(0);
   await expect.poll(() => warnsOnLeave(b.page)).toBe(false);
@@ -830,7 +835,8 @@ test("a refused mark is forgotten when someone else is signed in", async ({ brow
   await expect(failedNotice(b.page)).toContainText(en.shopping.refusedBecause.gone);
 
   await b.context.addCookies([{ name: "session", value: a.token, url: baseURL! }]);
-  await b.page.getByText(data.en.other, { exact: true }).click();
+  await navigate(b.page, en.profile.title);
+  await switchLanguage(b.page, "ar");
   await expect(b.page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(b.page.getByRole("region", { name: ar.shopping.listNotSaved })).toHaveCount(0);
   await expect(b.page.getByText(milk)).toHaveCount(0);

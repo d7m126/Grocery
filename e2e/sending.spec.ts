@@ -114,7 +114,7 @@ for (const locale of ["en", "ar"] as const) {
       await expect(status(a.page)).toHaveText(t.done.sent);
       await expect(status(a.page)).toBeFocused();
       await expect(cards(a.page)).toHaveCount(2);
-      await expect(currentTab(a.page)).toHaveText(d.m.inbox.title);
+      await expect(currentTab(a.page)).toHaveText(d.m.profile.title);
       await expect(currentTab(a.page)).toHaveAttribute("aria-current", "true");
       await expectLayout(a.page, locale);
 
@@ -136,15 +136,15 @@ for (const locale of ["en", "ar"] as const) {
       expect(await b.page.content()).not.toContain(d.c);
       // The tab also shows how many lists wait for an answer.
       const waiting = formatCount(locale, 1, d.m.badges.inbox);
-      await expect(currentTab(b.page)).toContainText(d.m.inbox.title);
-      await expect(currentTab(b.page)).toHaveAccessibleName(`${d.m.inbox.title}${locale === "ar" ? "،" : ","} ${waiting}`);
+      await expect(currentTab(b.page)).toContainText(d.m.lists.title);
+      await expect(currentTab(b.page)).toHaveAccessibleName(`${d.m.lists.title}${locale === "ar" ? "،" : ","} ${waiting}`);
       await expectLayout(b.page, locale);
 
       await button(b.page, t.accept).click();
       await expect(status(b.page)).toHaveText(t.done.accepted);
       await expect(status(b.page)).toBeFocused();
       await expect(button(b.page, t.decline)).toHaveCount(0);
-      await expect(currentTab(b.page)).toHaveText(d.m.inbox.title);
+      await expect(currentTab(b.page)).toHaveText(d.m.lists.title);
       await expectLayout(b.page, locale);
 
       await c.page.goto("/inbox");
@@ -162,7 +162,7 @@ for (const locale of ["en", "ar"] as const) {
       for (const who of [d.b, d.c]) {
         await cards(a.page).filter({ hasText: who }).getByRole("link").click();
         await expect(button(a.page, t.cancel)).toHaveCount(0);
-        await expect(currentTab(a.page)).toHaveText(d.m.inbox.title);
+        await expect(currentTab(a.page)).toHaveText(d.m.lists.title);
         await summary(a.page, t.remove).click();
         await expect(main(a.page).getByText(t.removeSentQuestion)).toBeVisible();
         await expectLayout(a.page, locale);

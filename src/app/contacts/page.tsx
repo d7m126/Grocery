@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { countryOptions } from "@/auth/countries";
 import { defaultCountry, formatPhone } from "@/auth/phone";
-import styles from "@/app/lists/lists.module.css";
 import { requireUser } from "@/auth/session";
+import { PageHeader } from "@/components/page-header";
 import { PageOwner } from "@/components/page-owner";
 import { contactsOverview } from "@/contacts/contacts";
 import { getLocale, getMessages } from "@/i18n/server";
@@ -18,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ContactsPage() {
   const user = await requireUser("/contacts");
   const locale = await getLocale();
-  const { contacts: texts, profile } = await getMessages();
+  const { contacts: texts } = await getMessages();
   const { incoming, outgoing, contacts, blocked } = await contactsOverview(user);
 
   // Numbers are formatted here: the browser does not get the phone library.
@@ -28,10 +27,7 @@ export default async function ContactsPage() {
   return (
     <>
       <PageOwner userId={user.id} />
-      <Link href="/profile" className={styles.back}>
-        {profile.title}
-      </Link>
-      <h1>{texts.title}</h1>
+      <PageHeader back="/profile">{texts.title}</PageHeader>
       <ContactsView
         countries={countryOptions(locale)}
         defaultCountry={defaultCountry}

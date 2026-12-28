@@ -4,22 +4,35 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
 import { formatCount } from "../src/lists/format";
-import { createSession, query, setLocale, signIn, tokenHash, type Locale } from "./helpers";
+import { createSession, openFromProfile, query, setLocale, signIn, tokenHash, type Locale } from "./helpers";
 
 // The counts on the tabs, and the address that pages ask for them.
 
 const m = { en, ar };
-type Tab = "inbox" | "household" | "profile";
+/** The counts, by the key of their words in the messages. */
+type Count = "inbox" | "household" | "profile";
+/** The two tabs with a badge, by their address, and what each counts. */
+type Tab = "/" | "/profile";
+const counted = { "/": ["inbox"], "/profile": ["profile", "household"] } as const;
 
 const nav = (page: Page) => page.getByRole("navigation");
 /** A tab by the address it leads to, whatever it is called. */
-const tab = (page: Page, tab: Tab) => nav(page).locator(`a[href="/${tab}"]`);
+const tab = (page: Page, href: Tab | "/lists/new") => nav(page).locator(`a[href="${href}"]`);
 const badge = (page: Page, of: Tab) => tab(page, of).locator("[aria-hidden=true] bdi");
-const named = (locale: Locale, of: Tab, count: number) =>
-  `${m[locale][of].title}${locale === "ar" ? "،" : ","} ${formatCount(locale, count, m[locale].badges[of])}`;
+const title = (locale: Locale, of: Tab) => m[locale][of === "/" ? "lists" : "profile"].title;
+const named = (locale: Locale, of: Tab, counts: Partial<Record<Count, number>>) =>
+  [
+    title(locale, of),
+    ...counted[of].flatMap((key: Count) =>
+      counts[key] ? [formatCount(locale, counts[key], m[locale].badges[key])] : [],
+    ),
+  ].join(locale === "ar" ? "، " : ", ");
+/** A row of the Profile page. */
+const row = (page: Page, href: "/contacts" | "/household") => page.locator(`main a[href="${href}"]`);
+const rowBadge = (page: Page, href: "/contacts" | "/household") => row(page, href).locator("[aria-hidden=true] bdi");
 
 async function expectNoCount(page: Page, locale: Locale, of: Tab) {
-  await expect(tab(page, of)).toHaveAccessibleName(m[locale][of].title);
+  await expect(tab(page, of)).toHaveAccessibleName(title(locale, of));
   await expect(badge(page, of)).toHaveCount(0);
 }
 
@@ -85,44 +98,83 @@ for (const locale of ["en", "ar"] as const) {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto("/");
 
-    await expect(tab(page, "inbox")).toHaveAccessibleName(named(locale, "inbox", 2));
-    await expect(tab(page, "household")).toHaveAccessibleName(named(locale, "household", 1));
-    await expect(tab(page, "profile")).toHaveAccessibleName(named(locale, "profile", 12));
+    await expect(tab(page, "/")).toHaveAccessibleName(named(locale, "/", { inbox: 2 }));
+    await expect(tab(page, "/profile")).toHaveAccessibleName(named(locale, "/profile", { profile: 12, household: 1 }));
     // The words themselves, so that a wrong plural form in the messages shows.
     const names = {
-      en: ["Inbox, 2 lists waiting for your answer", "Household, 1 invitation waiting for your answer", "Profile, 12 contact requests waiting for your answer"],
-      ar: ["الوارد، قائمتان تنتظران ردك", "البيت، دعوة واحدة تنتظر ردك", "حسابي، ١٢ طلب إضافة ينتظر ردك"],
+      en: ["Lists, 2 lists waiting for your answer", "Profile, 12 contact requests waiting for your answer, 1 invitation waiting for your answer"],
+      ar: ["القوائم، قائمتان تنتظران ردك", "حسابي، ١٢ طلب إضافة ينتظر ردك، دعوة واحدة تنتظر ردك"],
     }[locale];
     for (const name of names) await expect(nav(page).getByRole("link", { name, exact: true })).toBeVisible();
-    await expect(badge(page, "inbox")).toHaveText(locale === "ar" ? "٢" : "2");
-    await expect(badge(page, "household")).toHaveText(locale === "ar" ? "١" : "1");
-    await expect(badge(page, "profile")).toHaveText(locale === "ar" ? "٩+" : "9+");
-    await expect(nav(page).locator('a[href="/"]')).toHaveAccessibleName(m[locale].lists.title);
-    await expect(nav(page).locator('a[href="/"] bdi')).toHaveCount(0);
+    await expect(badge(page, "/")).toHaveText(locale === "ar" ? "٢" : "2");
+    // Both kinds together on the tab.
+    await expect(badge(page, "/profile")).toHaveText(locale === "ar" ? "٩+" : "9+");
+    await expect(tab(page, "/lists/new")).toHaveAccessibleName(m[locale].lists.newList);
+    await expect(tab(page, "/lists/new").locator("bdi")).toHaveCount(0);
     for (const link of await nav(page).getByRole("link").all()) {
       await expect(link).toBeInViewport({ ratio: 1 });
       expect(await link.evaluate((a) => a.scrollWidth - a.clientWidth)).toBeLessThanOrEqual(0);
     }
+
+    // Each row of Profile has its own count, not the sum.
+    await page.goto("/profile");
+    // A row has room for the whole number; only the tabs stop at 9+.
+    await expect(rowBadge(page, "/contacts")).toHaveText(locale === "ar" ? "١٢" : "12");
+    await expect(rowBadge(page, "/household")).toHaveText(locale === "ar" ? "١" : "1");
+    await expect(row(page, "/contacts")).toContainText(formatCount(locale, 12, m[locale].profile.newRequests));
+    await expect(row(page, "/household")).toHaveAccessibleName(
+      new RegExp(formatCount(locale, 1, m[locale].badges.household)),
+    );
   });
 }
+
+test("the rows of Profile count what waits, and follow it without a reload", async ({ page, context, baseURL }) => {
+  const user = await start(context, baseURL!);
+  await page.clock.install();
+  const asked = counting(page);
+  await page.goto("/profile", { waitUntil: "networkidle" });
+  await expect(rowBadge(page, "/contacts")).toHaveCount(0);
+  await expect(rowBadge(page, "/household")).toHaveCount(0);
+  await expect(row(page, "/contacts")).not.toContainText("new request");
+  await page.evaluate(() => Object.assign(window, { kept: true }));
+
+  await request(user.phone);
+  await invite(user.userId);
+  await page.clock.runFor(21_000);
+  await expect(rowBadge(page, "/contacts")).toHaveText("1");
+  await expect(row(page, "/contacts")).toContainText("1 new request");
+  await expect(rowBadge(page, "/household")).toHaveText("1");
+  await expect(row(page, "/household")).toHaveAccessibleName(/1 invitation waiting for your answer/);
+  await expect(tab(page, "/profile")).toHaveAccessibleName(named("en", "/profile", { profile: 1, household: 1 }));
+  await expect(badge(page, "/profile")).toHaveText("2");
+
+  await query('UPDATE "ContactRequest" SET "hiddenAt" = now() WHERE phone = $1', [user.phone]);
+  await query('DELETE FROM "HouseholdInvite" WHERE "recipientId" = $1', [user.userId]);
+  await page.clock.runFor(21_000);
+  await expect(rowBadge(page, "/contacts")).toHaveCount(0);
+  await expect(rowBadge(page, "/household")).toHaveCount(0);
+  await expectNoCount(page, "en", "/profile");
+  expect(await page.evaluate(() => "kept" in window)).toBe(true);
+  expect(asked).toHaveLength(2);
+});
 
 test("exactly nine is shown as 9, ten as 9+", async ({ page, context, baseURL }) => {
   const user = await start(context, baseURL!);
   for (let i = 0; i < 9; i++) await request(user.phone);
   await page.goto("/");
-  await expect(badge(page, "profile")).toHaveText("9");
+  await expect(badge(page, "/profile")).toHaveText("9");
   await request(user.phone);
   await page.reload();
-  await expect(badge(page, "profile")).toHaveText("9+");
-  await expect(tab(page, "profile")).toHaveAccessibleName(named("en", "profile", 10));
+  await expect(badge(page, "/profile")).toHaveText("9+");
+  await expect(tab(page, "/profile")).toHaveAccessibleName(named("en", "/profile", { profile: 10 }));
 });
 
 test("counts update without a reload and leave focus and typing alone", async ({ page, context, baseURL }) => {
   const user = await start(context, baseURL!);
   await page.clock.install();
   const asked = counting(page);
-  await page.goto("/", { waitUntil: "networkidle" });
-  await expectNoCount(page, "en", "inbox");
+  await page.goto("/lists/new", { waitUntil: "networkidle" });
+  await expectNoCount(page, "en", "/");
   expect(asked).toHaveLength(0);
   await page.evaluate(() => Object.assign(window, { kept: true }));
   const input = page.getByLabel(en.lists.newName, { exact: true });
@@ -131,7 +183,7 @@ test("counts update without a reload and leave focus and typing alone", async ({
 
   await sentTo(user.userId);
   await page.clock.runFor(21_000);
-  await expect(tab(page, "inbox")).toHaveAccessibleName(named("en", "inbox", 1));
+  await expect(tab(page, "/")).toHaveAccessibleName(named("en", "/", { inbox: 1 }));
 
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("Half typed");
@@ -142,7 +194,7 @@ test("counts update without a reload and leave focus and typing alone", async ({
   // And down again, when it is answered on another device.
   await query(`UPDATE "SentList" SET status = 'accepted' WHERE "recipientId" = $1`, [user.userId]);
   await page.clock.runFor(21_000);
-  await expectNoCount(page, "en", "inbox");
+  await expectNoCount(page, "en", "/");
 });
 
 test("a hidden page does not ask, and asks again when it is back", async ({ page, context, baseURL }) => {
@@ -154,10 +206,10 @@ test("a hidden page does not ask, and asks again when it is back", async ({ page
   await request(user.phone);
   await page.clock.runFor(90_000);
   expect(asked).toHaveLength(0);
-  await expectNoCount(page, "en", "profile");
+  await expectNoCount(page, "en", "/profile");
 
   await visibility(page, "visible");
-  await expect(tab(page, "profile")).toHaveAccessibleName(named("en", "profile", 1));
+  await expect(tab(page, "/profile")).toHaveAccessibleName(named("en", "/profile", { profile: 1 }));
   expect(asked).toHaveLength(1);
 });
 
@@ -167,13 +219,13 @@ test("asking stops once it is refused, and the counts go", async ({ page, contex
   await page.clock.install();
   const asked = counting(page);
   await page.goto("/", { waitUntil: "networkidle" });
-  await expect(badge(page, "profile")).toHaveText("1");
+  await expect(badge(page, "/profile")).toHaveText("1");
 
   await query('DELETE FROM "Session" WHERE "userId" = $1', [user.userId]);
   const refused = page.waitForResponse((r) => r.url().endsWith("/api/badges"));
   await page.clock.runFor(21_000);
   expect((await refused).status()).toBe(401);
-  await expect(badge(page, "profile")).toHaveCount(0);
+  await expect(badge(page, "/profile")).toHaveCount(0);
   for (let i = 0; i < 3; i++) await page.clock.runFor(30_000);
   expect(asked).toHaveLength(1);
   // The page stays: nothing was asked of the user.
@@ -229,7 +281,7 @@ test("a page that already asks for changes brings the counts with that", async (
     }
     await (await (await next).response())!.finished();
   }
-  await expect(tab(page, "profile")).toHaveAccessibleName(named("en", "profile", 1));
+  await expect(tab(page, "/profile")).toHaveAccessibleName(named("en", "/profile", { profile: 1 }));
   expect(asked).toEqual([]);
   // Only when due, about every third time, not on each.
   expect(polls[0]).toBe(false);
@@ -247,29 +299,30 @@ test("counts drop as soon as each is answered", async ({ page, context, baseURL 
   const asked = counting(page);
 
   await page.goto(`/inbox/list/${list}`, { waitUntil: "networkidle" });
-  await expect(badge(page, "inbox")).toHaveText("1");
+  await expect(badge(page, "/")).toHaveText("1");
   // Looking is not answering.
-  await expect(badge(page, "inbox")).toHaveText("1");
+  await expect(badge(page, "/")).toHaveText("1");
   await page.getByRole("button", { name: en.sending.accept, exact: true }).click();
-  await expectNoCount(page, "en", "inbox");
+  await expectNoCount(page, "en", "/");
 
-  await tab(page, "household").click();
+  await expect(badge(page, "/profile")).toHaveText("3");
+  await openFromProfile(page, "/household");
   await page.getByRole("button", { name: en.household.decline, exact: true }).click();
-  await expectNoCount(page, "en", "household");
+  await expect(badge(page, "/profile")).toHaveText("2");
 
   await page.goto("/contacts", { waitUntil: "networkidle" });
-  await expect(badge(page, "profile")).toHaveText("2");
+  await expect(badge(page, "/profile")).toHaveText("2");
   await page.getByRole("button", { name: en.contacts.accept }).first().click();
-  await expect(badge(page, "profile")).toHaveText("1");
+  await expect(badge(page, "/profile")).toHaveText("1");
   await page.getByRole("button", { name: en.contacts.decline }).first().click();
-  await expectNoCount(page, "en", "profile");
+  await expectNoCount(page, "en", "/profile");
   expect(asked).toEqual([]);
 });
 
 test("contacts leads back to profile", async ({ page, context, baseURL }) => {
   await start(context, baseURL!);
   await page.goto("/contacts");
-  await page.getByRole("main").getByRole("link", { name: en.profile.title, exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: en.back, exact: true }).click();
   await expect(page).toHaveURL(`${baseURL}/profile`);
 });
 

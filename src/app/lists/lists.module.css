@@ -6,20 +6,6 @@
   text-decoration: none;
 }
 
-.back {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--touch-size);
-  min-inline-size: var(--touch-size);
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-/* A long name without spaces must not widen the page. */
-.title {
-  overflow-wrap: anywhere;
-}
-
 /* The field takes the width; the button keeps to its text. */
 .addRow {
   display: flex;

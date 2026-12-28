@@ -7,6 +7,7 @@ import styles from "@/app/lists/lists.module.css";
 import NotFound from "@/app/not-found";
 import form from "@/app/sign-in/sign-in-form.module.css";
 import { requireUser } from "@/auth/session";
+import { PageHeader } from "@/components/page-header";
 import { PageOwner } from "@/components/page-owner";
 import { getLocale, getMessages } from "@/i18n/server";
 import { formatAmount, formatNumber } from "@/lists/format";
@@ -45,12 +46,9 @@ export default async function ListPage({ params }: Props) {
   return (
     <>
       <PageOwner userId={userId} />
-      <Link href="/" className={styles.back}>
-        {texts.back}
-      </Link>
-      <h1 className={styles.title}>
+      <PageHeader back="/">
         <bdi>{list.name}</bdi>
-      </h1>
+      </PageHeader>
       {list.items.length > 0 && (
         <Link href={`/lists/${list.id}/send`} className={`${form.secondary} ${styles.send}`}>
           {texts.send}

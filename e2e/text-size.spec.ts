@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 import { en } from "../src/i18n/messages/en";
@@ -13,9 +13,6 @@ const largeText = async (page: Page, standard = 32) => {
 
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-const rows = (page: Page) =>
-  page.getByRole("navigation").getByRole("link").evaluateAll((links) =>
-    new Set(links.map((link) => Math.round(link.getBoundingClientRect().top))).size);
 
 async function fill(userId: string, phone: string) {
   const asker = await createSession("Asker");
@@ -28,7 +25,7 @@ async function fill(userId: string, phone: string) {
   await query('INSERT INTO "ListItem" (id, "listId", name) VALUES ($1, $2, $3)', [randomUUID(), list, "Milk"]);
   const sent = randomUUID();
   await query('INSERT INTO "SentList" (id, "senderId", "recipientId", name) VALUES ($1, $2, $3, $4)', [sent, asker.userId, userId, "Weekly"]);
-  return ["/", `/lists/${list}`, "/inbox", `/inbox/list/${sent}`, "/sent", "/household", "/profile", "/contacts", "/no-such-page"];
+  return ["/", "/lists/new", `/lists/${list}`, "/inbox", `/inbox/list/${sent}`, "/sent", "/household", "/profile", "/contacts", "/no-such-page"];
 }
 
 for (const locale of ["en", "ar"] as const) {
@@ -45,7 +42,7 @@ for (const locale of ["en", "ar"] as const) {
         expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
         expect(await overflow(page), path).toBeLessThanOrEqual(0);
         const links = page.getByRole("navigation").getByRole("link");
-        await expect(links).toHaveCount(4);
+        await expect(links).toHaveCount(3);
         for (const link of await links.all()) {
           expect(await link.evaluate((a) => a.scrollWidth - a.clientWidth), path).toBeLessThanOrEqual(0);
           // The badge does not cover the tab's label.
@@ -67,17 +64,27 @@ for (const locale of ["en", "ar"] as const) {
       expect(await overflow(page), "/welcome").toBeLessThanOrEqual(0);
     });
 
-    test(`normal text keeps one row of tabs and one of header at ${width}px, in ${locale}`, async ({ page, context, baseURL }) => {
+    test(`normal text keeps the labels of the tabs level and each header on one line at ${width}px, in ${locale}`, async ({ page, context, baseURL }) => {
       await setLocale(context, baseURL!, locale);
       await signIn(context, baseURL!);
       await page.setViewportSize({ width, height: 700 });
-      await page.goto("/");
-      expect(await rows(page)).toBe(1);
+      await page.goto("/contacts");
+      // The raised button's label is level with the other two.
+      const bottoms = await page.getByRole("navigation").getByRole("link").evaluateAll((links) =>
+        links.map((link) => Math.round(link.querySelector(":scope > span:last-child")!.getBoundingClientRect().bottom)));
+      expect(new Set(bottoms).size).toBe(1);
+      // The back arrow and the title share a line.
+      const oneLine = async (first: Locator, second: Locator) => {
+        const [a, b] = [(await first.boundingBox())!, (await second.boundingBox())!];
+        expect(a.y).toBeLessThan(b.y + b.height);
+        expect(b.y).toBeLessThan(a.y + a.height);
+      };
+      const header = page.locator("main header");
+      await oneLine(header.getByRole("link"), header.getByRole("heading"));
+      await context.clearCookies({ name: "session" });
+      await page.goto("/sign-in");
       const banner = page.getByRole("banner");
-      const name = (await banner.locator("span").first().boundingBox())!;
-      const button = (await banner.getByRole("button").boundingBox())!;
-      expect(name.y).toBeLessThan(button.y + button.height);
-      expect(button.y).toBeLessThan(name.y + name.height);
+      await oneLine(banner.locator("span").first(), banner.getByRole("button"));
     });
   }
 }
@@ -99,11 +106,18 @@ async function hiddenWhenFocused(page: Page) {
       await page.keyboard.press(key);
       const found = await page.evaluate(() => {
         const element = document.activeElement;
-        const nav = document.querySelector("nav:has(a[href='/inbox'])")!;
+        const nav = document.querySelector("nav:has(a[href='/profile'])")!;
         if (!element || element === document.body || nav.contains(element)) return null;
         const box = element.getBoundingClientRect();
         const bottom = Math.min(nav.getBoundingClientRect().top, window.innerHeight);
-        const ok = box.top >= -1 && box.bottom <= bottom + 1;
+        // Nor behind the page's header, where that stays at the top.
+        const header = document.querySelector("main header");
+        const top = header && !header.contains(element) && getComputedStyle(header).position === "sticky"
+          ? header.getBoundingClientRect().bottom : 0;
+        // Nor behind the raised button, which stands over the bar.
+        const raised = nav.querySelector("a[href='/lists/new'] > span")!.getBoundingClientRect();
+        const covered = box.bottom > raised.top + 1 && box.left < raised.right && box.right > raised.left;
+        const ok = box.top >= top - 1 && box.bottom <= bottom + 1 && !covered;
         const name = element.getAttribute("aria-label") || element.textContent || element.id;
         return { ok, what: `${element.tagName} ${name} (${Math.round(box.top)}-${Math.round(box.bottom)}, tabs at ${Math.round(bottom)})` };
       });
@@ -123,7 +137,7 @@ for (const [percent, size] of [[125, 20], [150, 24], [200, 32]] as const) {
       await setLocale(context, baseURL!, "en");
       const user = await signIn(context, baseURL!);
       const paths = await fill(user.userId, user.phone);
-      const list = paths[1];
+      const list = paths[2];
       await page.setViewportSize({ width, height: 700 });
       await largeText(page, size);
       await page.goto(list, { waitUntil: "networkidle" });
@@ -135,13 +149,14 @@ for (const [percent, size] of [[125, 20], [150, 24], [200, 32]] as const) {
         await page.locator("#add-name").fill("Eggs");
         await page.locator("#add-name").press("Enter");
         await expect.poll(() => held.length).toBe(1);
-        await page.locator('a[href="/inbox"]').click();
+        await page.locator('nav a[href="/profile"]').click();
+        await page.locator('main a[href="/inbox"]').click();
         await expect(page).toHaveURL(`${baseURL}/inbox`);
         await held[0].abort();
         await expect(notice).toBeVisible();
       }
       // By the tabs and links, since loading a page would drop the notice.
-      for (const hrefs of [["/inbox"], ["/profile"], ["/profile", "/contacts"], ["/"], ["/", list]]) {
+      for (const hrefs of [["/profile", "/inbox"], ["/profile"], ["/profile", "/contacts"], ["/profile", "/household"], ["/lists/new"], ["/"], ["/", list]]) {
         for (const href of hrefs) {
           await page.locator(`a[href="${href}"]`).first().click();
           await expect(page).toHaveURL(`${baseURL}${href}`);
@@ -160,7 +175,7 @@ test("normal text keeps the header in place and the room left for it and the tab
   await signIn(context, baseURL!);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");
-  await expect(page.getByRole("banner")).toHaveCSS("position", "sticky");
+  await expect(page.locator("main header")).toHaveCSS("position", "sticky");
   await expect(page.locator("html")).toHaveCSS("scroll-padding-top", "80px");
-  await expect(page.locator("html")).toHaveCSS("scroll-padding-bottom", "80px");
+  await expect(page.locator("html")).toHaveCSS("scroll-padding-bottom", "104px");
 });

@@ -3,8 +3,10 @@ import { expect, test, type Browser, type Locator, type Page, type Route } from 
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
 import {
+  createList,
   createSession,
   lowContrastTexts,
+  openFromProfile,
   query,
   setCode,
   setLocale,
@@ -87,16 +89,6 @@ async function expectLayout(page: Page, locale: Locale) {
   }
 }
 
-async function createList(page: Page, locale: Locale, name: string) {
-  const t = data[locale].m.lists;
-  await page.goto("/");
-  await page.getByLabel(t.newName, { exact: true }).fill(name);
-  await button(page, t.create).click();
-  await expect(page).toHaveURL(/\/lists\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
-  return page.url().split("/").pop()!;
-}
-
 async function addItem(page: Page, locale: Locale, name: string) {
   const t = data[locale].m.lists;
   await expect(addForm(page)).toBeVisible();
@@ -117,6 +109,9 @@ for (const locale of ["en", "ar"] as const) {
       const { context, page } = await openUser(browser, baseURL!, locale);
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 2 })).toHaveText(t.emptyTitle);
+      await expectLayout(page, locale);
+      await main(page).getByRole("link", { name: t.makeList }).click();
+      await expect(page).toHaveURL(`${baseURL}/lists/new`);
       await expectLayout(page, locale);
 
       // A blank name stays on the page, with the field in focus.
@@ -232,7 +227,7 @@ for (const locale of ["en", "ar"] as const) {
       await expect(renameField).toBeHidden();
 
       // Back to the lists: the latest change first.
-      await main(page).getByRole("link", { name: t.back }).click();
+      await main(page).getByRole("link", { name: d.m.back, exact: true }).click();
       await expect(page).toHaveURL(`${baseURL}/`);
       await createList(page, locale, d.list);
       await page.goto("/");
@@ -390,7 +385,7 @@ for (const locale of ["en", "ar"] as const) {
 
     test("a double tap makes one row", async ({ browser, baseURL }) => {
       const { context, page, userId } = await openUser(browser, baseURL!, locale);
-      await page.goto("/");
+      await page.goto("/lists/new");
       await page.getByLabel(t.newName, { exact: true }).fill(d.renamed);
       await button(page, t.create).dblclick();
       await expect(page).toHaveURL(/\/lists\//);
@@ -438,7 +433,7 @@ for (const locale of ["en", "ar"] as const) {
 
     test("works without JavaScript", async ({ browser, baseURL }) => {
       const { context, page } = await openUser(browser, baseURL!, locale, false);
-      await page.goto("/");
+      await page.goto("/lists/new");
       await page.getByLabel(t.newName, { exact: true }).fill("  ");
       await button(page, t.create).click();
       await expect(alert(page)).toHaveText(t.errors.listNameRequired);
@@ -889,7 +884,7 @@ test.describe("slow and lost answers", () => {
        SELECT gen_random_uuid(), $1, 'Filler', now() FROM generate_series(1, 100)`,
       [userId],
     );
-    await page.goto("/");
+    await page.goto("/lists/new");
     const name = page.getByLabel(t.newName, { exact: true });
     await name.fill("One more");
     await button(page, t.create).click();
@@ -909,9 +904,12 @@ const notice = (page: Page, locale: Locale) =>
   page.getByRole("region", { name: data[locale].m.lists.notSavedTitle, exact: true });
 const tabs = (page: Page) => page.getByRole("navigation").getByRole("link");
 
-async function openTab(page: Page, locale: Locale, tab: "lists" | "inbox" | "profile") {
-  const name = data[locale].m[tab].title;
-  await page.getByRole("navigation").getByRole("link", { name, exact: true }).click();
+/** To Lists, New list or Profile by the tab; History is reached through Profile. */
+async function openTab(page: Page, locale: Locale, tab: "lists" | "new" | "inbox" | "profile") {
+  const m = data[locale].m;
+  const name = { lists: m.lists.title, new: m.lists.newList, inbox: m.inbox.title, profile: m.profile.title }[tab];
+  if (tab === "inbox") await openFromProfile(page, "/inbox");
+  else await page.getByRole("navigation").getByRole("link", { name, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 }
 
@@ -965,7 +963,7 @@ for (const locale of ["en", "ar"] as const) {
       const { context, page, userId, send, nextAction } = await openHeldList(browser, baseURL!, locale, d.list);
       await send(d.item);
       const add = await nextAction();
-      await openTab(page, locale, "lists");
+      await openTab(page, locale, "new");
       const newName = page.getByLabel(t.newName, { exact: true });
       await newName.fill("typing");
       await expect(notice(page, locale)).toHaveCount(0);

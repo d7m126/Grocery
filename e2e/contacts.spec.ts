@@ -4,6 +4,7 @@ import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
 import {
   createSession,
+  editName,
   lowContrastTexts,
   query,
   randomPhone,
@@ -87,7 +88,7 @@ for (const locale of ["en", "ar"] as const) {
 
       // Reached from Profile, whose tab stays active.
       await a.page.goto("/profile");
-      await a.page.getByRole("main").getByRole("link", { name: m.profile.contacts }).click();
+      await a.page.getByRole("main").getByRole("link", { name: m.contacts.title }).click();
       await expect(a.page).toHaveURL(`${baseURL}/contacts`);
       const current = a.page.getByRole("navigation").locator("[aria-current]");
       await expect(current).toHaveText(m.profile.title);
@@ -359,12 +360,23 @@ for (const locale of ["en", "ar"] as const) {
       await expect(page).toHaveURL(`${baseURL}/inbox`);
 
       await page.goto("/profile");
+      const edit = button(page, m.profile.edit);
+      await edit.click();
       await expect(field).toHaveValue(people[locale].a);
       await expectLayout(page, locale);
-      await field.fill(people[locale].b);
+      // A name that is refused keeps the sheet open, with the field in focus.
+      await field.fill("   ");
       await button(page, m.name.save).click();
-      await expect(page.getByRole("main").getByRole("status")).toHaveText(m.name.saved);
+      await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(m.name.errors.required);
       await expect(field).toBeFocused();
+      await button(page, m.cancel).click();
+      await editName(page, locale, people[locale].b);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByRole("main").getByRole("status")).toHaveText(m.name.saved);
+      await expect(edit).toBeFocused();
+      await expect(page.getByRole("main").getByText(people[locale].b)).toBeVisible();
+      // Opened again, the sheet has the saved name.
+      await edit.click();
       await expect(field).toHaveValue(people[locale].b);
       expect(await query('SELECT name FROM "User" WHERE id = $1', [userId])).toEqual([
         { name: people[locale].b },
@@ -395,9 +407,8 @@ for (const locale of ["en", "ar"] as const) {
       await expect(done(b.page)).toHaveText(t.done.removed);
 
       await b.page.goto("/profile");
-      await b.page.getByRole("textbox", { name: m.name.label }).fill(people[locale].b + " 2");
-      await button(b.page, m.name.save).click();
-      await expect(b.page.getByRole("main").getByRole("status")).toHaveText(m.name.saved);
+      await editName(b.page, locale, people[locale].b + " 2", false);
+      await expect(b.page.getByRole("main").getByRole("status").filter({ hasText: m.name.saved })).toBeVisible();
 
       await a.context.close();
       await b.context.close();

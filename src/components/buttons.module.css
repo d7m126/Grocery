@@ -1,0 +1,37 @@
+/* The large buttons, over the colours of the forms' buttons. With the element,
+   so that these win whichever style sheet loads last. */
+button.big,
+a.big {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: 3.25rem;
+  padding: 0.625rem var(--space-4);
+  border-width: 1.5px;
+  border-style: solid;
+  border-radius: var(--radius-card);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+button.cancel {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+button.cancel:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Without JavaScript the sheets are part of the page, and cannot be closed. */
+@media (scripting: none) {
+  button.cancel {
+    display: none;
+  }
+}

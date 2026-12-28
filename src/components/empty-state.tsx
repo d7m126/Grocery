@@ -17,7 +17,7 @@ export function EmptyState({
       {icon && <div className={styles.icon}>{icon}</div>}
       <h2 className={styles.title}>{title}</h2>
       <p className={styles.text}>{text}</p>
-      {children}
+      {children && <div className={styles.actions}>{children}</div>}
     </div>
   );
 }

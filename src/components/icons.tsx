@@ -7,7 +7,7 @@ function Icon({ children }: Readonly<{ children: React.ReactNode }>) {
       height="24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -18,38 +18,33 @@ function Icon({ children }: Readonly<{ children: React.ReactNode }>) {
   );
 }
 
-export function ListsIcon() {
-  return (
-    <Icon>
-      <rect x="5" y="3" width="14" height="18" rx="2" />
-      <path d="M9 8h6M9 12h6M9 16h4" />
-    </Icon>
-  );
-}
+const path = (d: string) =>
+  function PathIcon() {
+    return (
+      <Icon>
+        <path d={d} />
+      </Icon>
+    );
+  };
 
-export function InboxIcon() {
-  return (
-    <Icon>
-      <path d="M4 13l2.5-8h11L20 13v6H4z" />
-      <path d="M4 13h5l1 2h4l1-2h5" />
-    </Icon>
-  );
-}
-
-export function HouseholdIcon() {
-  return (
-    <Icon>
-      <path d="M3 11l9-7 9 7" />
-      <path d="M5 10v10h14V10M10 20v-6h4v6" />
-    </Icon>
-  );
-}
-
-export function ProfileIcon() {
-  return (
-    <Icon>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c1-4 4-6 8-6s7 2 8 6" />
-    </Icon>
-  );
-}
+export const ListsIcon = path(
+  "M7 3h10a1 1 0 011 1v16a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zM9 8h6M9 12h6M9 16h4",
+);
+export const PlusIcon = path("M12 5v14M5 12h14");
+export const ProfileIcon = path("M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4.5 3.6-7 8-7s8 2.5 8 7");
+export const ContactsIcon = path(
+  "M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-4 2.7-6 6-6s6 2 6 6M16 4.5a3.5 3.5 0 010 6.5M17.5 14.5c2.3.7 3.5 2.5 3.5 5.5",
+);
+export const HouseholdIcon = path("M4 11l8-7 8 7v9H4zM10 20v-6h4v6");
+export const CartIcon = path("M3 4h2l2.5 11h10l2-7.5H6.5M9 19.5h.01M16 19.5h.01");
+export const InboxIcon = path("M4 13l2.5-8h11L20 13v6H4zM4 13h5l1 2h4l1-2h5");
+export const HistoryIcon = path("M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3.5 2");
+export const LanguageIcon = path(
+  "M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
+);
+export const InstallIcon = path(
+  "M8 2.5h8a1 1 0 011 1v17a1 1 0 01-1 1H8a1 1 0 01-1-1v-17a1 1 0 011-1zM12 8v6M9.5 11.5L12 14l2.5-2.5",
+);
+/** These two point the way of the English text; mirrored for Arabic. */
+export const BackIcon = path("M19 12H5M11 6l-6 6 6 6");
+export const ChevronIcon = path("M9 6l6 6-6 6");

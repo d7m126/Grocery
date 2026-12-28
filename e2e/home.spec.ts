@@ -11,7 +11,13 @@ test("home page shows the lists on a phone screen", async ({ page, context, base
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle("Grocery");
   await expect(page.getByRole("heading", { level: 1, name: "Lists" })).toBeVisible();
+  // The app's name and the language switch are for signed-out visitors.
+  await expect(page.getByRole("banner")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "العربية" })).toHaveCount(0);
+  await context.clearCookies({ name: "session" });
+  await page.goto("/sign-in");
   await expect(page.getByRole("banner").getByText("Grocery")).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("button", { name: "العربية" })).toBeVisible();
 });
 
 test("health endpoint reports the database is reachable", async ({ request }) => {

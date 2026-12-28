@@ -9,6 +9,7 @@ import type { ListState } from "@/lists/state";
 
 import { fakeRequest, randomPhone } from "./auth-helpers";
 import { newUser, type TestUser } from "./contacts-helpers";
+import { create as createHouseholdOf } from "./household-helpers";
 import { fillItems, fillLists, itemCount, itemsOf, listCount, newList } from "./lists-helpers";
 import { resetSharedClient } from "./test-database";
 
@@ -73,6 +74,57 @@ describe("creating a list", () => {
     // Cutting a huge value must never make it acceptable.
     expect(await create(me, "a".repeat(100_000))).toMatchObject({ error: "listNameTooLong" });
     expect(await listCount(me.id)).toBe(0);
+  });
+});
+
+describe("who a new list is for", () => {
+  async function createFor(me: TestUser, household: string, name: string, key: string = crypto.randomUUID()) {
+    await signedIn(me);
+    return createListAction({ id: 0, name: "", key: "" }, form({ name, household, key }));
+  }
+  const listsOfHousehold = (householdId: string) =>
+    getPrisma().groceryList.findMany({ where: { householdId } });
+
+  it("makes the household's list and opens it, once however often it is sent", async () => {
+    const me = await newUser();
+    const householdId = await createHouseholdOf(me);
+    const key = crypto.randomUUID();
+    const first = await createFor(me, householdId, "Shared", key).catch((thrown) => thrown);
+    const lists = await listsOfHousehold(householdId);
+    expect(lists).toMatchObject([{ name: "Shared", ownerId: null }]);
+    expect(first).toMatchObject(redirectTo(`/household/lists/${lists[0].id}`));
+    await expect(createFor(me, householdId, "Shared", key)).rejects.toMatchObject(
+      redirectTo(`/household/lists/${lists[0].id}`),
+    );
+    expect(await listsOfHousehold(householdId)).toHaveLength(1);
+    expect(await listCount(me.id)).toBe(0);
+  });
+
+  it("keeps the name and the choice on an error", async () => {
+    const me = await newUser();
+    const householdId = await createHouseholdOf(me);
+    const key = crypto.randomUUID();
+    expect(await createFor(me, householdId, "   ", key)).toMatchObject({
+      name: "   ",
+      household: householdId,
+      key,
+      error: "listNameRequired",
+    });
+    expect(await listsOfHousehold(householdId)).toEqual([]);
+  });
+
+  it("refuses a household that the user is not in, and makes no list", async () => {
+    const [me, other] = [await newUser(), await newUser()];
+    const theirs = await createHouseholdOf(other);
+    for (const household of [theirs, crypto.randomUUID(), "nonsense"]) {
+      const answer = await createFor(me, household, "Sneaky");
+      expect(answer, household).toMatchObject({ name: "Sneaky", household });
+      expect(answer.error, household).toBeDefined();
+    }
+    expect(await listsOfHousehold(theirs)).toEqual([]);
+    // Nor does it become the user's own.
+    expect(await listCount(me.id)).toBe(0);
+    expect(revalidated).toEqual([]);
   });
 });
 
@@ -237,13 +289,17 @@ describe("list actions", () => {
     const back = encodeURIComponent(`/lists/${listId}`);
 
     await expect(listAction(initial, add)).rejects.toMatchObject(redirectTo(`/sign-in?next=${back}`));
-    await expect(createListAction({ id: 0, name: "", key: "" }, make)).rejects.toMatchObject(redirectTo("/sign-in"));
+    await expect(createListAction({ id: 0, name: "", key: "" }, make)).rejects.toMatchObject(
+      redirectTo("/sign-in?next=%2Flists%2Fnew"),
+    );
     await expect(listAction(initial, form({ intent: "add", listId: "//evil.com" }))).rejects.toMatchObject(redirectTo("/sign-in"));
 
     const nameless = await getPrisma().user.create({ data: { phone: randomPhone() } });
     await startSession(nameless.id);
     await expect(listAction(initial, add)).rejects.toMatchObject(redirectTo(`/welcome?next=${back}`));
-    await expect(createListAction({ id: 0, name: "", key: "" }, make)).rejects.toMatchObject(redirectTo("/welcome"));
+    await expect(createListAction({ id: 0, name: "", key: "" }, make)).rejects.toMatchObject(
+      redirectTo("/welcome?next=%2Flists%2Fnew"),
+    );
     expect(await listCount(nameless.id)).toBe(0);
     expect(await itemCount(listId)).toBe(0);
   });

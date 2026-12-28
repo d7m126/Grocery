@@ -1,0 +1,108 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.label {
+  font-weight: 700;
+}
+
+input.field {
+  min-block-size: 3.125rem;
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border-width: 1.5px;
+  border-radius: var(--radius-card);
+  font-size: 1.0625rem;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-inline-size: 0;
+  margin: 0.625rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A legend takes no part in the gap above. */
+.choices legend {
+  margin-block-end: 0.625rem;
+  padding: 0;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 4.25rem;
+  padding: var(--space-3) 0.875rem;
+  border: 2px solid transparent;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  /* In place of a border, which would move the content when chosen. */
+  box-shadow: 0 0 0 1px var(--color-border);
+  margin-inline: 1px;
+  cursor: pointer;
+}
+
+.choice:has(:checked) {
+  border-color: var(--color-primary);
+  box-shadow: none;
+}
+
+.choice input {
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.circle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 50%;
+  background: var(--color-tint);
+  color: var(--color-primary);
+}
+
+.circle svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+
+/* With large text on a narrow screen the circle makes way. */
+@media (max-width: 18em) {
+  .circle {
+    display: none;
+  }
+}
+
+.texts {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.hint {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.create {
+  margin-block-start: var(--space-4);
+}

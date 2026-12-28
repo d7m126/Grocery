@@ -5,6 +5,6 @@ export type NameState = {
   /** Changes with every answer, to restart the form. */
   id: number;
   name: string;
-  error?: NameError | "unavailable";
+  error?: NameError | "unavailable" | "reload";
   saved?: boolean;
 };

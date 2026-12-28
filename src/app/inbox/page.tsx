@@ -4,6 +4,7 @@ import { requireUser } from "@/auth/session";
 import { EmptyState } from "@/components/empty-state";
 import { LiveView } from "@/components/live";
 import { InboxIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
 import { PageOwner } from "@/components/page-owner";
 import { SentCards, SentHeader } from "@/components/sent-overview";
 import { getMessages } from "@/i18n/server";
@@ -24,7 +25,7 @@ export default async function InboxPage({
 
   return (
     <>
-      <h1>{inbox.title}</h1>
+      <PageHeader back="/profile">{inbox.title}</PageHeader>
       <PageOwner userId={user.id} />
       <LiveView view="inbox" stamp={stamp} />
       <SentHeader current="/inbox" note={(await searchParams).note} />

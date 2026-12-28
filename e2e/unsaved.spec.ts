@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
-import { createSession, query, setLocale, signIn, signInOnPage } from "./helpers";
+import { createSession, openFromProfile, query, setLocale, signIn, signInOnPage, switchLanguage } from "./helpers";
 
 // What is not saved yet: kept for its owner only, and asked about on signing out.
 
@@ -66,7 +66,7 @@ async function failAdd(page: Page, listId: string) {
   const actions = await holdActions(page);
   await add(page, "Secret eggs");
   const request = await actions.next();
-  await tab(page, "/inbox").click();
+  await openFromProfile(page, "/inbox");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(en.inbox.title);
   await request.abort();
   await expect(notice(page)).toContainText("Secret eggs");
@@ -118,9 +118,13 @@ test("two equal items added on purpose are both kept, also after going back", as
   await expect.poll(() => stored(userId)).toHaveLength(1);
   await add(page, "Milk");
   await expect.poll(() => stored(userId)).toHaveLength(2);
-  await tab(page, "/inbox").click();
+  await openFromProfile(page, "/inbox");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(en.inbox.title);
+  // To Profile, then to the list.
   await page.goBack();
+  await expect(page).toHaveURL(`${baseURL}/profile`);
+  await page.goBack();
+  await expect(page).toHaveURL(`${baseURL}/lists/${listId}`);
   await add(page, "Milk");
   await expect.poll(() => stored(userId)).toEqual(["Milk", "Milk", "Milk"]);
   await context.close();
@@ -217,7 +221,7 @@ test("a failed add survives expiry, another tab, the other language and signing 
   await expect(notice(page)).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("Secret eggs");
 
-  await page.getByRole("button", { name: "العربية" }).click();
+  await switchLanguage(page, "ar");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(signedOutNotice(page, ar)).toBeVisible();
   await signInOnPage(page, phone, ar.signIn);
@@ -354,11 +358,12 @@ const pages: Record<string, (ids: { second: string; shared: string }) => string[
   "a household list, not found for B": () => [],
   "a list, not found for B": ({ second }) => ["/", `/lists/${second}`],
   lists: () => ["/"],
-  inbox: () => ["/inbox"],
-  household: () => ["/household"],
+  "new list": () => ["/lists/new"],
+  inbox: () => ["/profile", "/inbox"],
+  household: () => ["/profile", "/household"],
   profile: () => ["/profile"],
   contacts: () => ["/profile", "/contacts"],
-  sent: () => ["/inbox", "/sent"],
+  sent: () => ["/profile", "/inbox", "/sent"],
   send: ({ second }) => ["/", `/lists/${second}`, `/lists/${second}/send`],
 };
 const secrets = ["Secret eggs", "Secret weekly", "Secret shared", "Secret milk", "Secret party"];
@@ -377,7 +382,7 @@ async function leftUnsaved(browser: Browser, baseURL: string, name: string) {
   await query('INSERT INTO "ListItem" (id, "listId", name) VALUES ($1, $2, $3)', [randomUUID(), shared, "Secret milk"]);
 
   await failAdd(page, listId);
-  await tab(page, "/household").click();
+  await openFromProfile(page, "/household");
   await page.locator(`a[href="/household/lists/${shared}"]`).click();
   await failMark(page, page.locator("button[aria-pressed]").first());
   const steps = pages[name]({ second, shared });

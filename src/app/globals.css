@@ -6,12 +6,14 @@
   --color-border: #d5ddd8;
   --color-primary: #126b41;
   --color-error: #a32116;
+  --color-tint: #e6f1eb;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-6: 2rem;
   --radius: 0.75rem;
+  --radius-card: 0.875rem;
   --touch-size: 2.75rem; /* 44px */
   --column-width: 40rem;
   color-scheme: light;
@@ -25,11 +27,11 @@
 
 html {
   /* Keeps focused elements clear of the sticky header and navigation. */
-  scroll-padding-block: 5rem;
+  scroll-padding-block: 5rem 6.5rem;
 }
 
-/* Large text on a narrow screen: the header is not sticky (layout.module.css),
-   and the tabs take two rows. */
+/* Large text on a narrow screen: the headers are not sticky, and the tabs are
+   taller. */
 @media (max-width: 18em) {
   html {
     scroll-padding-block: var(--space-2) calc(8.5rem + env(safe-area-inset-bottom));

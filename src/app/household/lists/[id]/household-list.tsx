@@ -18,6 +18,7 @@ import { ListView, type Row } from "@/app/lists/[id]/list-view";
 import styles from "@/app/sign-in/sign-in-form.module.css";
 import { usePoll, useSafeRefresh } from "@/components/live";
 import { MarkButtons, markClass } from "@/components/mark-row";
+import { PageHeader } from "@/components/page-header";
 import { usePendingMarks } from "@/components/pending-marks";
 import progressStyles from "@/components/shopping-list.module.css";
 import { UnsavedMarks } from "@/components/unsaved-marks";
@@ -124,19 +125,16 @@ export function HouseholdList({
     if (state.id && mayFocus(area.current)) message.current?.focus();
   }, [state]);
 
-  const back = (
-    <Link href="/household" className={own.back}>
-      {texts.title}
-    </Link>
+  const header = (
+    <PageHeader back="/household">
+      <bdi>{name}</bdi>
+    </PageHeader>
   );
 
   if (gone) {
     return (
       <>
-        {back}
-        <h1 className={own.title}>
-          <bdi>{name}</bdi>
-        </h1>
+        {header}
         <p role="alert" className={styles.error}>
           {messages.lists.errors.listGone}
         </p>
@@ -231,10 +229,7 @@ export function HouseholdList({
 
   return (
     <>
-      {back}
-      <h1 className={own.title}>
-        <bdi>{name}</bdi>
-      </h1>
+      {header}
       {items.length > 0 && (
         <Link href={`/lists/${listId}/send`} className={`${styles.secondary} ${own.send}`}>
           {messages.lists.send}

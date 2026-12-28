@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
-import { lowContrastTexts, query, setLocale, signIn, type Locale } from "./helpers";
+import { createList, lowContrastTexts, query, setLocale, signIn, type Locale } from "./helpers";
 
 // Long names without spaces are the worst case for a narrow screen.
 const data = {
@@ -82,7 +82,7 @@ async function expectLayout(page: Page, locale: Locale) {
   await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
   const visible = await page.locator("body").innerText();
   expect(visible.replace(data[locale].other, "")).not.toMatch(data[locale].foreign);
-  for (const control of await page.locator("main :is(button, summary, a, select, input:not([type=hidden]))").all()) {
+  for (const control of await page.locator("main :is(button, summary, a, select, label:has(input[type=radio]), input:not([type=hidden]):not([type=radio]))").all()) {
     if (!(await control.isVisible())) continue;
     const box = (await control.boundingBox())!;
     const what = await control.evaluate((node) => node.outerHTML.slice(0, 120));
@@ -132,9 +132,12 @@ for (const locale of ["en", "ar"] as const) {
       // From here on they are a member: the owner gets their name only.
       const toOwner = record(a.page);
 
-      await b.page.locator('input[name="name"]').first().fill(d.list);
-      await b.page.locator('form:has(input[name="household"]):has(input[name="name"]) button[type="submit"]').click();
-      await expect(b.page).toHaveURL(/\/household\/lists\//);
+      // With a household, the new list can be for it. The long name fits.
+      await b.page.goto("/lists/new");
+      await expect(b.page.getByRole("radio")).toHaveCount(2);
+      await expect(main(b.page)).toContainText(d.home);
+      await expectLayout(b.page, locale);
+      await createList(b.page, locale, d.list, true);
       await b.page.locator("#add-name").fill(d.item);
       await button(b.page, d.m.lists.add).click();
       await expect(row(b.page, d.item)).toHaveCount(1);
@@ -319,8 +322,11 @@ test("a double tap creates one household, one invitation and one list", async ({
   await expect(status(a.page)).toHaveText(t.done.created);
   await button(a.page, t.inviteButton).dblclick();
   await expect(button(a.page, t.cancelInvite)).toHaveCount(1);
-  await a.page.locator('input[name="name"]').first().fill("Once");
-  await a.page.locator('form:has(input[name="household"]):has(input[name="name"]) button[type="submit"]').dblclick();
+  await a.page.goto("/lists/new");
+  await loaded(a.page);
+  await a.page.getByLabel(en.lists.newName, { exact: true }).fill("Once");
+  await a.page.getByRole("radio", { name: en.lists.forHousehold }).check();
+  await button(a.page, en.lists.create).dblclick();
   await expect(a.page).toHaveURL(/\/household\/lists\//);
   const households = await query<{ id: string }>('SELECT id FROM "Household" WHERE name = $1', [name]);
   expect(households).toHaveLength(1);
@@ -342,15 +348,30 @@ test("the household page follows others without closing a question or losing typ
   await b.page.goto("/household");
   await loaded(b.page);
   await summary(b.page, t.leave).click();
-  const name = b.page.locator('input[name="name"]').first();
-  await name.fill("half typed");
-  await name.focus();
   await query('UPDATE "Household" SET name = $2 WHERE id = $1', [household, "Renamed home"]);
   await expect(main(b.page)).toContainText("Renamed home", SOON);
-  await expect(name).toHaveValue("half typed");
-  await expect(name).toBeFocused();
   await expect(button(b.page, t.leaveConfirm)).toBeVisible();
   await close();
+});
+
+// A member has nothing to type on the household page; someone without one has.
+test("the household page brings an invitation without losing typed text", async ({ browser, baseURL }) => {
+  const a = await openUser(browser, baseURL!, "en", "Sara");
+  const b = await openUser(browser, baseURL!, "en", "Omar");
+  await befriend(a, b);
+  const household = randomUUID();
+  await query('INSERT INTO "Household" (id, name) VALUES ($1, $2)', [household, "Sara home"]);
+  await join(a, household);
+  await b.page.goto("/household");
+  await loaded(b.page);
+  const name = b.page.getByLabel(t.nameLabel);
+  await name.fill("half typed");
+  await query('INSERT INTO "HouseholdInvite" (id, "householdId", "senderId", "recipientId") VALUES ($1, $2, $3, $4)',
+    [randomUUID(), household, a.userId, b.userId]);
+  await expect(main(b.page)).toContainText("Sara home", SOON);
+  await expect(name).toHaveValue("half typed");
+  await expect(name).toBeFocused();
+  await Promise.all([a.context.close(), b.context.close()]);
 });
 
 test("the leave question names the next owner, and the last member is warned again", async ({ browser, baseURL }) => {

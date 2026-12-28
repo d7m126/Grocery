@@ -34,6 +34,15 @@ export async function householdOf(userId: string) {
   return member?.householdId ?? null;
 }
 
+/** The household that the user is in, by name and size, or null. */
+export async function householdSummary(userId: string) {
+  const household = await getPrisma().household.findFirst({
+    where: { members: { some: { userId } } },
+    select: { id: true, name: true, _count: { select: { members: true } } },
+  });
+  return household && { id: household.id, name: household.name, members: household._count.members };
+}
+
 const isMember = async (tx: Tx, userId: string, householdId: string) =>
   (await tx.householdMember.findFirst({
     where: { userId, householdId },

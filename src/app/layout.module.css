@@ -6,6 +6,11 @@
   padding-block-start: env(safe-area-inset-top);
 }
 
+/* A signed-in page without a notice: its own header is the top. */
+.header:empty {
+  display: none;
+}
+
 /* Large text on a narrow screen: the header and the tabs would leave little
    room, so the header scrolls away. The em here is the text size set in the
    browser. */
@@ -47,6 +52,11 @@
 .main {
   flex: 1;
   padding-block: var(--space-4);
+}
+
+/* Room for the raised button of the tabs, which is over the end of the page. */
+.main:has(~ nav) {
+  padding-block-end: calc(var(--space-4) + 1.75rem);
 }
 
 /* Without the tabs, the page reaches the bottom of the screen. */

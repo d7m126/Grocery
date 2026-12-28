@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { PageHeader } from "@/components/page-header";
 import { useMessages } from "@/i18n/client";
 
 import styles from "./message-page.module.css";
@@ -11,7 +12,7 @@ export default function ErrorPage({ retry }: Readonly<{ retry: () => void }>) {
 
   return (
     <>
-      <h1>{error.title}</h1>
+      <PageHeader>{error.title}</PageHeader>
       <p>{error.text}</p>
       <button type="button" className={styles.action} onClick={() => retry()}>
         {error.retry}

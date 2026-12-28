@@ -1,10 +1,9 @@
-import Link from "next/link";
-
 import styles from "@/app/lists/lists.module.css";
 import { getLocale, getMessages } from "@/i18n/server";
 import { formatAmount, formatDate } from "@/lists/format";
 import type { getSentList } from "@/sending/sent";
 
+import { PageHeader } from "./page-header";
 import { SentButtons } from "./sent-buttons";
 import { ShoppingList } from "./shopping-list";
 
@@ -21,12 +20,9 @@ export async function SentPage({
 
   return (
     <>
-      <Link href={`/${side}`} className={styles.back}>
-        {side === "inbox" ? texts.backToInbox : texts.backToSent}
-      </Link>
-      <h1 className={styles.title}>
+      <PageHeader back={`/${side}`}>
         <bdi>{list.name}</bdi>
-      </h1>
+      </PageHeader>
       <p className={styles.wrap}>
         {side === "inbox" ? texts.from : texts.to} <bdi>{list.person}</bdi>
       </p>
