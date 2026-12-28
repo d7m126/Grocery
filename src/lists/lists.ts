@@ -86,6 +86,29 @@ export async function listLists(shelf: Shelf) {
   return lists.map(({ id, name, _count }) => ({ id, name, itemCount: _count.items }));
 }
 
+/**
+ * The lists of the household that the user is in, most recently changed first,
+ * with how many of their items are marked.
+ */
+export async function listHouseholdLists(userId: string) {
+  const lists = await getPrisma().groceryList.findMany({
+    where: { household: { members: { some: { userId } } } },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      _count: { select: { items: true } },
+      items: { where: { mark: { not: null } }, select: { id: true } },
+    },
+  });
+  return lists.map(({ id, name, _count, items }) => ({
+    id,
+    name,
+    itemCount: _count.items,
+    done: items.length,
+  }));
+}
+
 /** A list with its items in the order they were added, or null. */
 export async function getList(userId: string, listId: string) {
   if (!isId(listId)) return null;

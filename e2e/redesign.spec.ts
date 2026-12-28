@@ -74,9 +74,10 @@ for (const locale of ["en", "ar"] as const) {
         ["/", lists, "page", null],
         [`/lists/${own}`, lists, "true", "/"],
         [`/lists/${own}/send`, lists, "true", `/lists/${own}`],
-        [`/household/lists/${shared}`, lists, "true", "/household"],
-        [`/inbox/list/${received}`, lists, "true", "/inbox"],
-        [`/sent/${sent}`, lists, "true", "/sent"],
+        [`/household/lists/${shared}`, lists, "true", "/"],
+        // Unfinished ones are on the Lists page.
+        [`/inbox/list/${received}`, lists, "true", "/"],
+        [`/sent/${sent}`, lists, "true", "/"],
         ["/lists/new", create, "page", null],
         ["/profile", profile, "page", null],
         ["/contacts", profile, "true", "/profile"],
@@ -96,6 +97,14 @@ for (const locale of ["en", "ar"] as const) {
         if (back) await expect(arrow, path).toHaveAttribute("href", back);
         else await expect(arrow, path).toHaveCount(0);
         await expect(page.getByRole("banner"), path).toHaveCount(0);
+      }
+      // Finished and declined ones are in History.
+      for (const change of [`"finishedAt" = now()`, `status = 'declined', "finishedAt" = NULL`]) {
+        await query(`UPDATE "SentList" SET ${change} WHERE id = ANY($1::uuid[])`, [[received, sent]]);
+        for (const [path, back] of [[`/inbox/list/${received}`, "/inbox"], [`/sent/${sent}`, "/sent"]]) {
+          await page.goto(path);
+          await expect(page.locator("main header").getByRole("link", { name: m.back, exact: true }), path).toHaveAttribute("href", back);
+        }
       }
       await context.close();
     });
@@ -127,8 +136,10 @@ for (const locale of ["en", "ar"] as const) {
       // Both are where they are expected.
       await page.goto("/");
       await expect(main(page).locator(`a[href="/lists/${id}"]`)).toBeVisible();
-      await page.goto("/household");
       await expect(main(page).locator(`a[href="/household/lists/${shared}"]`)).toBeVisible();
+      await page.goto("/household");
+      await expect(main(page)).toContainText(m.household.listsElsewhere);
+      await expect(main(page).locator('a[href^="/household/lists/"]')).toHaveCount(0);
       await context.close();
     });
 

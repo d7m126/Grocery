@@ -10,7 +10,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { lockPhones, listContacts, pair } from "@/contacts/contacts";
 import type { Prisma } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/prisma";
-import { isId, keyedId, listLists, lockHousehold } from "@/lists/lists";
+import { isId, keyedId, lockHousehold } from "@/lists/lists";
 
 export const MAX_MEMBERS = 10;
 export const MAX_WAITING_INVITES = 20;
@@ -348,7 +348,6 @@ async function ownHousehold(userId: string, householdId: string) {
           .filter((person) => !taken.has(person.id))
           .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
       : [],
-    lists: await listLists({ userId, householdId: household.id }),
   };
 }
 

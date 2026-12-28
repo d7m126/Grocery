@@ -91,7 +91,7 @@ test("after B has signed in, Back and Forward show none of A's pages and keep B'
   for (const href of [`/lists/${own}`, "/profile", "/contacts"]) await go(page, baseURL!, href);
   await expect(main(page)).toContainText("Secret Friend");
   await go(page, baseURL!, "/household");
-  await expect(main(page)).toContainText("Secret shared");
+  await expect(main(page)).toContainText("Secret home");
 
   // In another tab A signs out and B signs in.
   const b = await createSession("Bee");
@@ -133,7 +133,7 @@ test("after B has signed in, Back and Forward show none of A's pages and keep B'
       await expect(page).toHaveTitle(`${en.notFound.title} | ${en.appName}`);
     }
     if (path === "/contacts") await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(en.contacts.title);
-    if (path === "/household") await expect(page.locator(`a[href="/household/lists/${shared}"]`)).toHaveCount(0);
+    if (path === "/" || path === "/household") await expect(page.locator(`a[href="/household/lists/${shared}"]`)).toHaveCount(0);
   }
   for (const path of [`/lists/${own}`, "/profile", "/contacts", "/profile", "/household"]) {
     await page.goForward();
@@ -150,7 +150,7 @@ for (const [where, pathOf] of [
   test(`B signing in with the Sign in button on ${where} of A gets "not found", also as the title`, async ({ browser, baseURL }) => {
     const { context, page, userId, own, shared } = await start(browser, baseURL!);
     const path = pathOf({ own, shared });
-    await page.goto("/household", { waitUntil: "networkidle" });
+    await page.goto("/", { waitUntil: "networkidle" });
     await go(page, baseURL!, `/household/lists/${shared}`);
     await failMark(page);
     if (path.startsWith("/lists/")) {
@@ -181,6 +181,8 @@ for (const who of ["B", "A"] as const) {
     const { context, page, userId, own, shared } = await start(browser, baseURL!);
     await page.goto(`/lists/${own}`, { waitUntil: "networkidle" });
     await failAdd(page, baseURL!, "Secret eggs", "/household");
+    // Household lists are reached from the Lists page.
+    await go(page, baseURL!, "/");
     await go(page, baseURL!, `/household/lists/${shared}`);
     await failMark(page);
     await go(page, baseURL!, "/inbox");

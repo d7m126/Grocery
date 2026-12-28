@@ -4,12 +4,23 @@
 import type { NextRequest } from "next/server";
 
 import { answer, markRequest, signedIn } from "@/lib/api";
+import { listsOverview } from "@/lists/overview";
 import { viewStamp } from "@/sending/sent";
 import { getShopping, markItem } from "@/sending/shopping";
 
-/** With `id`, one list; without, a stamp of the whole view. */
+/**
+ * With `id`, one list; without, a stamp of the whole view. The view "lists" is
+ * the Lists page, which has no single lists here.
+ */
 export function GET(request: NextRequest) {
-  const side = request.nextUrl.searchParams.get("view") === "sent" ? "sent" : "inbox";
+  const view = request.nextUrl.searchParams.get("view");
+  if (view === "lists") {
+    return signedIn(
+      async (userId) => answer({ stamp: (await listsOverview(userId)).stamp }),
+      request,
+    );
+  }
+  const side = view === "sent" ? "sent" : "inbox";
   const id = request.nextUrl.searchParams.get("id");
   return signedIn(
     async (userId) =>

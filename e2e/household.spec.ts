@@ -149,26 +149,35 @@ for (const locale of ["en", "ar"] as const) {
       await a.page.goto(b.page.url());
       await expect(tick(a.page, d.item)).toHaveAttribute("aria-pressed", "true");
       await expectLayout(a.page, locale);
+      // Household lists are on the Lists page, not on the household's.
       await a.page.goto("/household");
-      await expect(main(a.page)).toContainText(d.list);
+      await expect(main(a.page)).toContainText(h.listsElsewhere);
+      await expect(main(a.page)).not.toContainText(d.list);
       await summary(a.page, h.remove).click();
       await summary(a.page, h.leave).click();
       await expectLayout(a.page, locale);
       await b.page.goto("/household");
       await summary(b.page, h.leave).click();
       await expectLayout(b.page, locale);
+      const lists = await b.context.newPage();
+      await lists.setViewportSize({ width: 320, height: 640 });
+      const toLists = record(lists);
+      await lists.goto("/");
+      await expect(main(lists)).toContainText(d.list);
 
       expect(await toOwner()).not.toContain(digits(b.phone));
       await button(a.page, h.removeConfirm).click();
       await expect(status(a.page)).toHaveText(h.done.removed);
       // The member's open page follows.
       await expect(main(b.page).getByRole("button", { name: h.create })).toBeVisible(SOON);
-      await expect(main(b.page)).not.toContainText(d.list);
+      await expect(main(lists)).not.toContainText(d.list, SOON);
 
       expect(await toMember()).not.toContain(digits(a.phone));
       // The recording does see what the pages hold.
       expect(await toOwner()).toContain(d.list);
-      expect(await toMember()).toContain(d.list);
+      expect(await toMember()).toContain(d.a);
+      expect(await toLists()).toContain(d.list);
+      expect(await toLists()).not.toContain(digits(a.phone));
       await Promise.all([a.context.close(), b.context.close()]);
     });
 

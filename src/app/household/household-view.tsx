@@ -44,14 +44,12 @@ export function HouseholdView({
   invitations,
   newKey,
   empty,
-  lists,
 }: Readonly<{
   household: Household | null;
   invitations: { id: string; householdId: string; household: string; from: string }[];
   newKey: string;
   /** Shown without a household. */
   empty: ReactNode;
-  lists: ReactNode;
 }>) {
   const texts = useMessages().household;
   const [state, action, pending] = useActionState(press, {
@@ -201,8 +199,6 @@ export function HouseholdView({
         <h2 className={own.wrap}>
           <bdi>{household.name}</bdi>
         </h2>
-        <h3>{texts.lists}</h3>
-        {lists}
       </section>
 
       <section className={rows.section}>
@@ -302,6 +298,7 @@ export function HouseholdView({
         </>
       )}
 
+      <p className={styles.hint}>{texts.listsElsewhere}</p>
       <div className={`${rows.section} ${rows.actions}`}>
         {/* A new one for every answer, so that the question closes. */}
         <details

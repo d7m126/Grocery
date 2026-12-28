@@ -126,7 +126,7 @@ export function HouseholdList({
   }, [state]);
 
   const header = (
-    <PageHeader back="/household">
+    <PageHeader back="/">
       <bdi>{name}</bdi>
     </PageHeader>
   );

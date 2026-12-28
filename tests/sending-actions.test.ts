@@ -4,7 +4,8 @@ import { startSession } from "@/auth/session";
 import { contactsAction } from "@/contacts/actions";
 import { getPrisma } from "@/lib/prisma";
 import { sendAction, sentAction } from "@/sending/actions";
-import { acceptList, declineList, listInbox, listSent } from "@/sending/sent";
+import { acceptList, cancelList, declineList, listInbox, listSent } from "@/sending/sent";
+import { finishList, reopenList } from "@/sending/shopping";
 
 import { fakeRequest, randomPhone } from "./auth-helpers";
 import { newUser, type TestUser } from "./contacts-helpers";
@@ -58,10 +59,12 @@ async function submit(me: TestUser, listId: string, to: string[], key?: string) 
   return sendAction({ id: 0, to: [] }, sendForm(listId, to, key));
 }
 /** The answer, or where it redirected to. */
-async function press(me: TestUser, intent: string, id: string) {
+async function press(me: TestUser, intent: string, id: string, open?: string) {
   await signedIn(me);
+  const data = button(intent, id);
+  if (open) data.set("open", open);
   try {
-    const state = await sentAction({ id: 0 }, button(intent, id));
+    const state = await sentAction({ id: 0 }, data);
     return state.done ?? state.error;
   } catch (thrown) {
     return (thrown as { digest: string }).digest.split(";")[2];
@@ -70,10 +73,10 @@ async function press(me: TestUser, intent: string, id: string) {
 const redirectTo = (path: string) => ({ digest: expect.stringContaining(`;${path};`) });
 
 describe("the send form", () => {
-  it("goes to the sent lists on success", async () => {
+  it("goes to the Lists page, with a note, on success", async () => {
     const { me, others, listId } = await sending(2);
-    await expect(submit(me, listId, others.map((u) => u.id))).rejects.toMatchObject(redirectTo("/sent?note=sent"));
-    expect(revalidated).toEqual(["/sent"]);
+    await expect(submit(me, listId, others.map((u) => u.id))).rejects.toMatchObject(redirectTo("/?note=sent"));
+    expect(revalidated).toEqual(["/"]);
     expect(await sentBy(me.id)).toBe(2);
   });
 
@@ -115,36 +118,109 @@ describe("the buttons", () => {
   it("accepts in place, and leaves the page when the list is gone from view", async () => {
     const { me, them, id } = await oneSent();
     expect(await press(them, "accept", id)).toBe("accepted");
-    expect(revalidated).toEqual(["/inbox", `/inbox/list/${id}`]);
+    expect(revalidated).toEqual(["/", "/inbox", `/inbox/list/${id}`]);
     expect(await press(them, "decline", id)).toBe("answered");
     expect(await press(me, "cancel", id)).toBe("answered");
-    expect(await press(them, "remove", id)).toBe("/inbox?note=removed");
-    expect(await press(me, "clear", id)).toBe("/sent?note=removed");
+    // Accepted and not finished: it was on the Lists page.
+    expect(await press(them, "remove", id)).toBe("/?note=removed");
+    expect(await press(me, "clear", id)).toBe("/?note=removed");
     expect(await row(id)).toBeNull();
 
     const next = await oneSent();
-    expect(await press(next.them, "decline", next.id)).toBe("/inbox?note=declined");
+    expect(await press(next.them, "decline", next.id)).toBe("/?note=declined");
     const last = await oneSent();
-    expect(await press(last.me, "cancel", last.id)).toBe("/sent?note=cancelled");
-    expect(await press(last.them, "accept", last.id)).toBe("/inbox?note=gone");
+    expect(await press(last.me, "cancel", last.id)).toBe("/?note=cancelled");
+    expect(await press(last.them, "accept", last.id)).toBe("/?note=gone");
   });
 
   it("answers foreign, unknown and malformed IDs identically for every button", async () => {
     const { me, them, id } = await oneSent();
     const stranger = await newUser();
     for (const intent of ["accept", "decline", "remove", "cancel", "clear"]) {
-      const side = ["cancel", "clear"].includes(intent) ? "/sent" : "/inbox";
       for (const target of [id, crypto.randomUUID(), "nonsense"]) {
-        expect(await press(stranger, intent, target), `${intent} ${target}`).toBe(`${side}?note=gone`);
+        expect(await press(stranger, intent, target), `${intent} ${target}`).toBe("/?note=gone");
       }
     }
     // Each on the wrong side.
-    for (const intent of ["accept", "decline", "remove"]) expect(await press(me, intent, id)).toBe("/inbox?note=gone");
-    for (const intent of ["cancel", "clear"]) expect(await press(them, intent, id)).toBe("/sent?note=gone");
+    for (const intent of ["accept", "decline", "remove"]) expect(await press(me, intent, id)).toBe("/?note=gone");
+    for (const intent of ["cancel", "clear"]) expect(await press(them, intent, id)).toBe("/?note=gone");
     for (const intent of ["", "nope", "__proto__", "toString"]) {
       expect(await press(them, intent, id), intent).toBe("unavailable");
     }
     expect((await row(id))!.status).toBe("waiting");
+  });
+
+  it.each(["unfinished", "finished", "reopened", "declined"])(
+    "goes back to where an %s list was after removing it, on either side",
+    async (state) => {
+      for (const order of [["remove", "clear"], ["clear", "remove"]]) {
+        const { me, them, id } = await oneSent();
+        if (state === "declined") await declineList(them.id, id);
+        else await acceptList(them.id, id);
+        if (state === "finished" || state === "reopened") expect(await finishList(them.id, id, 1)).toBe("finished");
+        if (state === "reopened") expect(await reopenList(them.id, id)).toBe("reopened");
+        const past = state === "finished" || state === "declined";
+        for (const intent of order) {
+          revalidated.length = 0;
+          const history = intent === "remove" ? "/inbox" : "/sent";
+          expect(await press(intent === "remove" ? them : me, intent, id), intent).toBe(
+            `${past ? history : "/"}?note=removed`,
+          );
+          expect(revalidated).toEqual(["/", history]);
+        }
+        expect(await row(id)).toBeNull();
+      }
+    },
+  );
+
+  it("opens the list after accepting with the tick, also when pressed twice", async () => {
+    const { them, id } = await oneSent();
+    for (let i = 0; i < 2; i++) {
+      revalidated.length = 0;
+      expect(await press(them, "accept", id, "1")).toBe(`/inbox/list/${id}`);
+      expect(revalidated).toEqual(["/", "/inbox", `/inbox/list/${id}`]);
+    }
+    expect((await row(id))!.status).toBe("accepted");
+  });
+
+  it("says that a list was already answered, and does not open a declined one", async () => {
+    const { them, id } = await oneSent();
+    expect(await press(them, "decline", id)).toBe("/?note=declined");
+    expect(await press(them, "accept", id, "1")).toBe("answered");
+    expect(await press(them, "accept", id)).toBe("answered");
+    expect((await row(id))!.status).toBe("declined");
+
+    const other = await oneSent();
+    await acceptList(other.them.id, other.id);
+    expect(await press(other.them, "decline", other.id)).toBe("answered");
+    expect((await row(other.id))!.status).toBe("accepted");
+  });
+
+  it.each(["accept", "decline"])("%s pressed while the sender cancels: one wins and it is said", async (intent) => {
+    for (let i = 0; i < 8; i++) {
+      const { me, them, id } = await oneSent();
+      await signedIn(them);
+      const data = button(intent, id);
+      if (intent === "accept") data.set("open", "1");
+      const answer = () =>
+        sentAction({ id: 0 }, data).then(
+          (state) => state.error,
+          (thrown: { digest: string }) => thrown.digest.split(";")[2],
+        );
+      const cancel = () => cancelList(me.id, id);
+      const [first, second] = i % 2 ? [cancel, answer] : [answer, cancel];
+      const results = await Promise.all([first(), second()]);
+      const [said, cancelled] = i % 2 ? results.reverse() : results;
+      const left = await row(id);
+      if (left) {
+        expect(left.status).toBe(intent === "accept" ? "accepted" : "declined");
+        expect(said).toBe(intent === "accept" ? `/inbox/list/${id}` : "/?note=declined");
+        expect(cancelled).toBe("answered");
+      } else {
+        expect(said).toBe("/?note=gone");
+        expect(cancelled).toBe("cancelled");
+      }
+    }
   });
 
   it("handles repeated clicks", async () => {
@@ -221,22 +297,28 @@ describe("ending a contact through the contacts page", () => {
     expect(await contacts(actor, intent, other.id)).toMatchObject({ done: expect.any(String) });
 
     for (const id of [s.waiting, s.fromB, s.removed]) expect(await row(id), id).toBeNull();
-    expect((await listInbox(s.b.id)).map((r) => r.id)).toEqual([s.accepted]);
+    // The declined one stays with the recipient too.
+    expect((await listInbox(s.b.id)).map((r) => r.id)).toEqual([s.accepted, s.declined]);
     expect((await listSent(s.a.id)).map((r) => r.id)).toEqual(
       expect.arrayContaining([s.declined]),
     );
-    // Declined stays with the sender; the one to someone else is untouched.
+    // Declined stays with both; the one to someone else is untouched.
     expect(await listSent(s.a.id)).toHaveLength(2);
     expect(await listInbox(s.c.id)).toHaveLength(1);
     expect(await listSent(s.b.id)).toEqual([]);
-    expect(await press(s.b, "accept", s.waiting)).toBe("/inbox?note=gone");
-    expect(await press(s.a, "cancel", s.waiting)).toBe("/sent?note=gone");
+    expect(await press(s.b, "accept", s.waiting)).toBe("/?note=gone");
+    expect(await press(s.a, "cancel", s.waiting)).toBe("/?note=gone");
 
     // No hint about which of the two happened, and nothing more can be sent.
     expect(await submit(s.a, s.listId, [s.b.id])).toMatchObject({ error: "notContact" });
     // The recipient can still remove what stayed, which deletes it.
-    expect(await press(s.b, "remove", s.accepted)).toBe("/inbox?note=removed");
+    expect(await press(s.b, "remove", s.accepted)).toBe("/?note=removed");
     expect(await row(s.accepted)).toBeNull();
+    // A declined one needs both to remove it, also without the contact.
+    expect(await press(s.b, "remove", s.declined)).toBe("/inbox?note=removed");
+    expect(await row(s.declined)).not.toBeNull();
+    expect(await press(s.a, "clear", s.declined)).toBe("/sent?note=removed");
+    expect(await row(s.declined)).toBeNull();
   });
 
   it("unblocking and becoming contacts again brings nothing back", async () => {

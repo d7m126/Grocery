@@ -101,8 +101,9 @@ export function ShoppingList({
   const refresh = useSafeRefresh();
   usePoll<{ list: Shopping | null }>(`/api/shopping?view=${side}&id=${id}`, ({ list }) => {
     if (list) setPolled(list);
-    // Gone, or answered: the buttons and the page come from the server.
-    if (!list || list.status !== status) refresh();
+    // Gone, answered, finished or reopened: the buttons, the header and the rest
+    // of the page come from the server.
+    if (!list || list.status !== status || list.finished !== finished) refresh();
   });
 
   const shown = items.map((item): Shown => {

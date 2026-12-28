@@ -178,10 +178,14 @@ for (const locale of ["en", "ar"] as const) {
       await expectLayout(b.page, locale);
 
       await expect(main(a.page).getByText(t.finished)).toBeVisible(soon);
-      await a.page.goto("/sent");
-      await expect(main(a.page)).toContainText(t.finished);
-      await expect(main(a.page)).toContainText(progress(locale, 2, 1));
-      await expectLayout(a.page, locale);
+      // History says that it is finished; its page says how much was done.
+      const history = await a.context.newPage();
+      await history.goto("/sent");
+      await expect(main(history)).toContainText(t.finished);
+      await expectLayout(history, locale);
+      await main(history).locator(`a[href="/sent/${id}"]`).click();
+      await expect(main(history)).toContainText(progress(locale, 2, 1));
+      await history.close();
 
       await button(b.page, t.reopen).click();
       await expect(main(b.page).getByRole("status")).toHaveText(t.done.reopened);
@@ -367,8 +371,7 @@ test("navigation does not wait for marks that are still being sent", async ({ br
   await tick(b.page, bread).click();
   await navigate(b.page, en.lists.title);
   await expect(b.page).toHaveURL(`${baseURL}/`, { timeout: 3_000 });
-  await navigate(b.page, en.inbox.title);
-  await b.page.getByRole("link", { name: data.en.list }).click();
+  await main(b.page).locator(`a[href="/inbox/list/${id}"]`).click();
   await expect(tick(b.page, milk)).toHaveAttribute("aria-pressed", "true", { timeout: 3_000 });
   for (const route of held) await route.continue();
   await expect.poll(() => saved(id)).toEqual(["bought", null, "bought"]);
@@ -695,36 +698,46 @@ test("another device's marks arrive without disturbing focus or an open question
   await close();
 });
 
-test("open views follow new lists, and the inbox keeps waiting, then in progress, then finished", async ({ browser, baseURL }) => {
+test("open views follow new lists: waiting first, then in progress, finished ones in History", async ({ browser, baseURL }) => {
   const { a, b, id, close } = await setup(browser, baseURL!);
-  const names = () => main(b.page).locator('a[href^="/inbox/list/"]');
-  await b.page.goto("/inbox");
-  await expect(names()).toHaveCount(1);
+  const names = (page: Page) => main(page).locator('a[href^="/inbox/list/"]');
+  await b.page.goto("/");
+  await expect(names(b.page)).toHaveCount(1);
+  const history = await b.context.newPage();
+  await history.goto("/inbox");
+  await expect(main(history).getByText(en.inbox.emptyTitle)).toBeVisible();
+
   const finished = await makeSent(a, b, "Done one", ["Tea"]);
   await query('UPDATE "SentList" SET "finishedAt" = now() WHERE id = $1', [finished.id]);
+  await expect(names(history)).toContainText(["Done one"], soon);
   await makeSent(a, b, "New one", ["Rice"], "waiting");
-  await expect(names()).toContainText(["New one", data.en.list, "Done one"], soon);
+  await expect(names(b.page)).toContainText(["New one", data.en.list], soon);
+  await expect(names(b.page)).toHaveCount(2);
+  await expect(names(history)).toHaveCount(1);
   await query('UPDATE "SentList" SET "recipientRemovedAt" = now() WHERE id = $1', [id]);
-  await expect(names()).toHaveCount(2, soon);
+  await expect(names(b.page)).toHaveCount(1, soon);
   await close();
 });
 
 test("the sender sees nothing more once the list is taken from them", async ({ browser, baseURL }) => {
   const { a, b, id, sent, inbox, close } = await setup(browser, baseURL!);
   const overview = await a.context.newPage();
-  await overview.goto("/sent");
+  await overview.goto("/");
+  await expect(main(overview).locator(`a[href="/sent/${id}"]`)).toBeVisible();
   await a.page.goto(sent);
   await loaded(a.page);
   // As ending the contact does.
   await query('UPDATE "SentList" SET "senderRemovedAt" = now() WHERE id = $1', [id]);
   await expect(a.page.getByRole("heading", { level: 1 })).toHaveText(en.notFound.title, soon);
-  await expect(main(overview).getByText(en.sending.sentEmptyTitle)).toBeVisible(soon);
+  await expect(main(overview).locator(`a[href="/sent/${id}"]`)).toHaveCount(0, soon);
   await b.page.goto(inbox);
   await expect(tick(b.page, milk)).toBeVisible();
   await close();
 });
 
 test("open pages ask every few seconds, not while hidden and not after leaving", async ({ browser, baseURL }) => {
+  // It waits through several polls.
+  test.setTimeout(90_000);
   const { b, inbox, close } = await setup(browser, baseURL!);
   const asked: string[] = [];
   b.page.on("request", (request) => {
@@ -744,8 +757,24 @@ test("open pages ask every few seconds, not while hidden and not after leaving",
   await visibility(b.page, "visible"); // At once on return.
   await expect.poll(() => asked.length, { timeout: 2_000 }).toBe(before + 1);
 
+  // The Lists page asks too, but only for itself.
   await navigate(b.page, en.lists.title);
   await expect(b.page).toHaveURL(`${baseURL}/`);
+  await expect.poll(() => asked.at(-1), soon).toBe("?view=lists");
+  before = asked.length;
+  await expect.poll(() => asked.length, soon).toBeGreaterThan(before);
+  expect(asked.slice(before).every((search) => search === "?view=lists")).toBe(true);
+
+  await visibility(b.page, "hidden");
+  await loaded(b.page);
+  before = asked.length;
+  await wait();
+  expect(asked.length).toBe(before);
+  await visibility(b.page, "visible");
+
+  // A page with nothing to follow asks for nothing.
+  await b.page.getByRole("navigation").locator('a[href="/lists/new"]').click();
+  await expect(b.page).toHaveURL(`${baseURL}/lists/new`);
   await loaded(b.page);
   before = asked.length;
   await wait();

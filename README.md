@@ -204,12 +204,18 @@ through its lock so that the limits hold.
 ## Sending lists
 
 From a list, its owner sends a copy of it to contacts. Later changes to the list
-do not change the copy. Recipients find it in History (from Profile), under
-Received, and accept or decline it; senders follow it under History, Sent.
+do not change the copy.
+
+The Lists page has four sections: what was sent to you, your own lists, what you
+sent, and the household's lists. Recipients accept or decline a list there, and
+it stays with sender and recipient until it is finished or declined. Then it is
+in History (from Profile), under Received or Sent, until that person removes it.
+It is deleted when both have. An open Lists page asks `/api/shopping?view=lists`
+for changes, as the pages below do.
 
 A user can send 50 copies in 24 hours and have 10 waiting for one person. Ending
 a contact, by removing or blocking, withdraws the waiting lists between the two;
-accepted ones stay with the recipient only. The code is in `src/sending/`; call
+accepted ones stay with the recipient only, and declined ones with both. The code is in `src/sending/`; call
 `withdrawBetween()` wherever a contact ends.
 
 ## Shopping

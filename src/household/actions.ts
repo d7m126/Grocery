@@ -131,7 +131,7 @@ export async function householdListAction(
 
   // Nothing is revalidated when the list is gone, as in listAction.
   if (result === "listGone") return { ...state, error: result };
-  revalidatePath("/household");
+  revalidatePath("/");
   revalidatePath(path);
   if (result === "itemGone") return { ...state, error: result };
   return result === "cleared" ? { ...state, done: result } : state;

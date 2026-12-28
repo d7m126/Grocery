@@ -45,6 +45,8 @@ export const LanguageIcon = path(
 export const InstallIcon = path(
   "M8 2.5h8a1 1 0 011 1v17a1 1 0 01-1 1H8a1 1 0 01-1-1v-17a1 1 0 011-1zM12 8v6M9.5 11.5L12 14l2.5-2.5",
 );
+export const CheckIcon = path("M5 12.5l4.5 4.5L19 7.5");
+export const CrossIcon = path("M6 6l12 12M18 6L6 18");
 /** These two point the way of the English text; mirrored for Arabic. */
 export const BackIcon = path("M19 12H5M11 6l-6 6 6 6");
 export const ChevronIcon = path("M9 6l6 6-6 6");

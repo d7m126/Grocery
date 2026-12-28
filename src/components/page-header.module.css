@@ -41,6 +41,31 @@ header.header h1 {
   overflow-wrap: anywhere;
 }
 
+/* Beside the title; a long one goes over more lines, and with large text it
+   goes under it. */
+header.header:has(.end) {
+  flex-wrap: wrap;
+}
+
+header.header:has(.end) h1 {
+  flex-basis: 5rem;
+}
+
+.end {
+  min-inline-size: 0;
+  max-inline-size: 45%;
+  margin-inline-start: auto;
+  color: var(--color-muted);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 18em) {
+  .end {
+    max-inline-size: 100%;
+  }
+}
+
 .back {
   display: flex;
   flex: none;

@@ -110,26 +110,29 @@ for (const locale of ["en", "ar"] as const) {
       await tick(a.page, d.b).check();
       await tick(a.page, d.c).check();
       await button(a.page, t.send).click();
-      await expect(a.page).toHaveURL(`${baseURL}/sent?note=sent`);
+      await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
       await expect(status(a.page)).toHaveText(t.done.sent);
       await expect(status(a.page)).toBeFocused();
       await expect(cards(a.page)).toHaveCount(2);
-      await expect(currentTab(a.page)).toHaveText(d.m.profile.title);
-      await expect(currentTab(a.page)).toHaveAttribute("aria-current", "true");
+      for (const card of await cards(a.page).all()) await expect(card).toContainText(t.waitingForAnswer);
+      await expect(currentTab(a.page)).toHaveText(d.m.lists.title);
+      await expect(currentTab(a.page)).toHaveAttribute("aria-current", "page");
       await expectLayout(a.page, locale);
 
       // A date near midnight UTC is the next day in Saudi Arabia.
       await query(`UPDATE "SentList" SET "createdAt" = '2026-03-31T22:30:00Z' WHERE "senderId" = $1`, [a.userId]);
 
       // The received list: nothing about the other recipient.
-      await b.page.goto("/inbox");
+      await b.page.goto("/");
       await expect(cards(b.page)).toHaveCount(1);
-      for (const text of [d.list, d.a, d.two, d.date, t.status.waiting]) await expect(cards(b.page)).toContainText(text);
+      for (const text of [d.list, d.a, d.two]) await expect(cards(b.page)).toContainText(text);
       expect(await b.page.content()).not.toContain(d.c);
       expect(await b.page.content()).not.toContain(c.userId);
       await expectLayout(b.page, locale);
       await cards(b.page).getByRole("link").click();
       await expect(b.page.getByRole("heading", { level: 1 })).toHaveText(d.list);
+      await expect(main(b.page)).toContainText(d.date);
+      await expect(main(b.page)).toContainText(t.status.waiting);
       await expect(main(b.page)).toContainText(d.amount);
       await expect(main(b.page)).toContainText(d.note);
       await expect(main(b.page).getByRole("textbox")).toHaveCount(0);
@@ -147,19 +150,28 @@ for (const locale of ["en", "ar"] as const) {
       await expect(currentTab(b.page)).toHaveText(d.m.lists.title);
       await expectLayout(b.page, locale);
 
-      await c.page.goto("/inbox");
+      await c.page.goto("/");
       await cards(c.page).getByRole("link").click();
       await button(c.page, t.decline).click();
       await expect(status(c.page)).toHaveText(t.done.declined);
-      await expect(c.page).toHaveURL(`${baseURL}/inbox?note=declined`);
-      await expect(main(c.page).getByText(d.m.inbox.emptyTitle)).toBeVisible();
+      await expect(c.page).toHaveURL(`${baseURL}/?note=declined`);
+      await expect(main(c.page).getByText(d.m.lists.emptyTitle)).toBeVisible();
 
-      // The sender sees both answers and clears them from their own view.
+      // The declined one is in both Histories, the accepted one on the Lists page.
+      await a.page.goto("/");
+      await expect(cards(a.page)).toHaveCount(1);
+      await expect(cards(a.page)).toContainText(d.b);
       await a.page.goto("/sent");
-      for (const [who, answer] of [[d.b, t.status.accepted], [d.c, t.status.declined]]) {
-        await expect(cards(a.page).filter({ hasText: who })).toContainText(answer);
-      }
-      for (const who of [d.b, d.c]) {
+      await expect(cards(a.page)).toHaveCount(1);
+      for (const text of [d.c, d.date, t.status.declined]) await expect(cards(a.page)).toContainText(text);
+      await expectLayout(a.page, locale);
+      await c.page.goto("/inbox");
+      for (const text of [d.a, d.date, t.status.declined]) await expect(cards(c.page)).toContainText(text);
+      await expectLayout(c.page, locale);
+
+      // The sender removes each from their own view, and is back where it was.
+      for (const [from, who, to] of [["/sent", d.c, "/sent"], ["/", d.b, "/"]]) {
+        await a.page.goto(from);
         await cards(a.page).filter({ hasText: who }).getByRole("link").click();
         await expect(button(a.page, t.cancel)).toHaveCount(0);
         await expect(currentTab(a.page)).toHaveText(d.m.lists.title);
@@ -167,18 +179,25 @@ for (const locale of ["en", "ar"] as const) {
         await expect(main(a.page).getByText(t.removeSentQuestion)).toBeVisible();
         await expectLayout(a.page, locale);
         await button(a.page, t.removeConfirm).click();
+        await expect(a.page).toHaveURL(`${baseURL}${to}?note=removed`);
         await expect(status(a.page)).toHaveText(t.done.removed);
+        await expect(cards(a.page)).toHaveCount(0);
       }
+      await a.page.goto("/sent");
       await expect(main(a.page).getByText(t.sentEmptyTitle)).toBeVisible();
       await expectLayout(a.page, locale);
+      expect(await sentRows(a)).toHaveLength(2);
 
-      // The accepted one is still the recipient's, until they remove it.
-      await b.page.goto("/inbox");
-      await cards(b.page).getByRole("link").click();
-      await summary(b.page, t.remove).click();
-      await expect(main(b.page).getByText(t.removeReceivedQuestion)).toBeVisible();
-      await button(b.page, t.removeConfirm).click();
-      await expect(status(b.page)).toHaveText(t.done.removed);
+      // Both are still the recipients', until they remove them.
+      for (const [user, from, to] of [[b, "/", "/"], [c, "/inbox", "/inbox"]] as const) {
+        await user.page.goto(from);
+        await cards(user.page).getByRole("link").click();
+        await summary(user.page, t.remove).click();
+        await expect(main(user.page).getByText(t.removeReceivedQuestion)).toBeVisible();
+        await button(user.page, t.removeConfirm).click();
+        await expect(user.page).toHaveURL(`${baseURL}${to}?note=removed`);
+        await expect(status(user.page)).toHaveText(t.done.removed);
+      }
       expect(await sentRows(a)).toEqual([]);
 
       for (const user of [a, b, c]) await user.context.close();
@@ -209,11 +228,13 @@ for (const locale of ["en", "ar"] as const) {
       await cards(a.page).getByRole("link").click();
       await button(a.page, t.cancel).click();
       await expect(status(a.page)).toHaveText(t.done.cancelled);
-      await expect(main(a.page).getByText(t.sentEmptyTitle)).toBeVisible();
+      await expect(a.page).toHaveURL(`${baseURL}/?note=cancelled`);
+      await expect(cards(a.page)).toHaveCount(0);
 
       await button(b.page, t.accept).click();
       await expect(status(b.page)).toHaveText(t.done.gone);
-      await expect(main(b.page).getByText(d.m.inbox.emptyTitle)).toBeVisible();
+      await expect(b.page).toHaveURL(`${baseURL}/?note=gone`);
+      await expect(main(b.page).getByText(d.m.lists.emptyTitle)).toBeVisible();
       await expectLayout(b.page, locale);
       for (const user of [a, b, stranger]) await user.context.close();
     });
@@ -263,29 +284,34 @@ for (const locale of ["en", "ar"] as const) {
       await a.page.goto(`/lists/${listId}/send`);
       await tick(a.page, d.b).check();
       await button(a.page, t.send).click();
-      await expect(a.page).toHaveURL(`${baseURL}/sent?note=sent`);
+      await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
       await expect(status(a.page)).toHaveText(t.done.sent);
 
       // Back, then sending again on purpose.
       await a.page.goBack();
       await tick(a.page, d.b).check();
       await button(a.page, t.send).click();
-      await expect(a.page).toHaveURL(`${baseURL}/sent?note=sent`);
+      await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
       expect(await sentRows(a)).toHaveLength(2);
 
-      await b.page.goto("/inbox");
+      await b.page.goto("/");
       await cards(b.page).first().getByRole("link").click();
       await button(b.page, t.accept).click();
       await expect(status(b.page)).toHaveText(t.done.accepted);
       await summary(b.page, t.remove).click();
       await button(b.page, t.removeConfirm).click();
       await expect(status(b.page)).toHaveText(t.done.removed);
+      await b.page.goto("/");
       await cards(b.page).getByRole("link").click();
       await button(b.page, t.decline).click();
       await expect(status(b.page)).toHaveText(t.done.declined);
 
+      // The one they accepted is still under way for the sender.
+      await a.page.goto("/");
+      await expect(cards(a.page)).toHaveCount(1);
       await a.page.goto("/sent");
-      await expect(cards(a.page)).toHaveCount(2);
+      await expect(cards(a.page)).toHaveCount(1);
+      await expect(cards(a.page)).toContainText(t.status.declined);
       for (const user of [a, b]) await user.context.close();
     });
 
@@ -300,7 +326,7 @@ for (const locale of ["en", "ar"] as const) {
       for (const count of [1, 2, 3]) {
         await tick(a.page, d.b).check();
         await button(a.page, t.send).click();
-        await expect(a.page).toHaveURL(`${baseURL}/sent?note=sent`);
+        await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
         await expect(cards(a.page)).toHaveCount(count);
         await a.page.goBack();
         await expect(a.page).toHaveURL(`${baseURL}/lists/${listId}/send`);
@@ -430,7 +456,7 @@ for (const when of ["before the server", "losing the response"] as const) {
     expect(await recipients(a)).toEqual(when === "losing the response" ? [b.userId] : []);
 
     await button(a.page, en.sending.send).click();
-    await expect(a.page).toHaveURL(`${baseURL}/sent?note=sent`);
+    await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
     expect(await recipients(a)).toEqual([b.userId]);
     await close();
   });
@@ -446,7 +472,7 @@ test("adding a recipient after a lost response gives one copy each", async ({ br
 
   await tick(a.page, "Lina").check();
   await button(a.page, en.sending.send).click();
-  await expect(a.page).toHaveURL(`${baseURL}/sent?note=sent`);
+  await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
   expect(await recipients(a)).toEqual([b.userId, c.userId].sort());
   await close();
 });
@@ -465,7 +491,7 @@ test("a contact removed meanwhile goes from the choices, and the rest can be sen
   expect(await recipients(a)).toEqual([]);
 
   await button(a.page, en.sending.send).click();
-  await expect(a.page).toHaveURL(`${baseURL}/sent?note=sent`);
+  await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
   expect(await recipients(a)).toEqual([b.userId]);
   await close();
 });
@@ -496,7 +522,7 @@ test("a failed Accept or Cancel shows the error by the buttons and can be repeat
   await tick(a.page, "Omar").check();
   await tick(a.page, "Lina").check();
   await button(a.page, en.sending.send).click();
-  await expect(a.page).toHaveURL(`${baseURL}/sent?note=sent`);
+  await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
   const rows = () =>
     query<{ id: string; status: string }>(
       'SELECT id, status FROM "SentList" WHERE "senderId" = $1 AND "recipientId" = $2',

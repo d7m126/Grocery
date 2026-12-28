@@ -49,7 +49,7 @@ export async function createListAction(
     return { ...state, error: full ? "householdListLimit" : result.error };
   }
 
-  revalidatePath(household ? "/household" : "/");
+  revalidatePath("/");
   // Outside the try: redirect works by throwing.
   redirect(household ? `/household/lists/${result.id}` : `/lists/${result.id}`);
 }
@@ -59,9 +59,8 @@ export async function listAction(_previous: ListState, formData: FormData): Prom
   const listId = text(formData, "listId");
   // Set on the page of a household list.
   const household = text(formData, "household");
-  const overview = household ? "/household" : "/";
   const path = `${household ? "/household" : ""}/lists/${listId}`;
-  const user = await requireUser(isId(listId) ? path : overview);
+  const user = await requireUser(isId(listId) ? path : "/");
   const shelf = household ? { userId: user.id, householdId: household } : user.id;
   // Sent by JavaScript with an item: it was typed by whoever is named here, and
   // is not for someone who has signed in since.
@@ -111,9 +110,9 @@ export async function listAction(_previous: ListState, formData: FormData): Prom
   // "not found" before the message could be read.
   if (result === "listGone") return { ...state, error: result };
 
-  revalidatePath(overview);
+  revalidatePath("/");
   revalidatePath(path);
-  if (result === "deleted") redirect(overview);
+  if (result === "deleted") redirect("/");
 
   if (result === "added") return { ...state, done: result, key: randomUUID() };
   return result === "renamed" || result === "saved" || result === "removed"

@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { PageOwner } from "@/components/page-owner";
 import { SentCards, SentHeader } from "@/components/sent-overview";
 import { getMessages } from "@/i18n/server";
-import { listSent, viewStamp } from "@/sending/sent";
+import { listSent, pastSent, viewStamp } from "@/sending/sent";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).sending.sentTitle };
@@ -21,7 +21,7 @@ export default async function SentListsPage({
   const { inbox, sending: texts } = await getMessages();
   // Read first, so that a change made meanwhile is noticed later.
   const stamp = await viewStamp(user.id, "sent");
-  const lists = await listSent(user.id);
+  const lists = await listSent(user.id, pastSent);
 
   return (
     <>

@@ -144,17 +144,27 @@ export async function sendList(
   );
 }
 
-/** What is in the recipient's inbox. */
+/**
+ * What the recipient can see: every list sent to them, also a declined one, until
+ * they remove it. What may change one asks for its status too.
+ */
 export const inInbox = (userId: string) =>
-  ({
-    recipientId: userId,
-    recipientRemovedAt: null,
-    status: { not: "declined" },
-  }) satisfies Prisma.SentListWhereInput;
+  ({ recipientId: userId, recipientRemovedAt: null }) satisfies Prisma.SentListWhereInput;
 
 /** What is in the sender's sent view. */
 export const inSent = (userId: string) =>
   ({ senderId: userId, senderRemovedAt: null }) satisfies Prisma.SentListWhereInput;
+
+/** Lists that are waiting or being shopped, for the Lists page. */
+export const activeSent = {
+  status: { not: "declined" },
+  finishedAt: null,
+} satisfies Prisma.SentListWhereInput;
+
+/** Finished and declined lists, for History. */
+export const pastSent = {
+  OR: [{ status: "declined" }, { finishedAt: { not: null } }],
+} satisfies Prisma.SentListWhereInput;
 
 /** Changes whenever the lists of a view, or what they show about them, do. */
 export async function viewStamp(userId: string, side: "inbox" | "sent") {
@@ -172,16 +182,15 @@ const shopping = {
   items: { where: { mark: { not: null } }, select: { mark: true } },
 } satisfies Prisma.SentListSelect;
 
-const progress = (finishedAt: Date | null, marked: { mark: string | null }[]) => ({
+const progress = (finishedAt: Date | null, marked: unknown[]) => ({
   finished: finishedAt !== null,
   done: marked.length,
-  unavailable: marked.filter((item) => item.mark === "unavailable").length,
 });
 
-/** Waiting lists first, then those to shop, then finished ones; the newest first. */
-export async function listInbox(userId: string) {
+/** Waiting lists first, then the others; the newest first. `which` narrows them. */
+export async function listInbox(userId: string, which?: Prisma.SentListWhereInput) {
   const rows = await getPrisma().sentList.findMany({
-    where: inInbox(userId),
+    where: { ...inInbox(userId), ...which },
     // The statuses sort in the order the schema lists them.
     orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "asc" }],
     select: {
@@ -194,20 +203,18 @@ export async function listInbox(userId: string) {
       ...shopping,
     },
   });
-  return rows
-    .map(({ sender, _count, finishedAt, items, ...row }) => ({
-      ...row,
-      person: sender.name ?? "",
-      itemCount: _count.items,
-      ...progress(finishedAt, items),
-    }))
-    .sort((a, b) => Number(a.finished) - Number(b.finished));
+  return rows.map(({ sender, _count, finishedAt, items, ...row }) => ({
+    ...row,
+    person: sender.name ?? "",
+    itemCount: _count.items,
+    ...progress(finishedAt, items),
+  }));
 }
 
-/** Newest first. */
-export async function listSent(userId: string) {
+/** Newest first. `which` narrows them. */
+export async function listSent(userId: string, which?: Prisma.SentListWhereInput) {
   const rows = await getPrisma().sentList.findMany({
-    where: inSent(userId),
+    where: { ...inSent(userId), ...which },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     select: {
       id: true,
@@ -262,7 +269,10 @@ export async function getSentList(userId: string, id: string, side: "inbox" | "s
 // Each change below is a single statement that only matches the state it starts
 // from, so that of two that race, one wins.
 
-export async function acceptList(userId: string, id: string): Promise<"accepted" | "gone"> {
+export async function acceptList(
+  userId: string,
+  id: string,
+): Promise<"accepted" | "answered" | "gone"> {
   if (!isId(id)) return "gone";
   await getPrisma().sentList.updateMany({
     where: { id, recipientId: userId, status: "waiting" },
@@ -270,10 +280,11 @@ export async function acceptList(userId: string, id: string): Promise<"accepted"
   });
   // Also the answer to accepting twice.
   const row = await getPrisma().sentList.findFirst({
-    where: { id, ...inInbox(userId), status: "accepted" },
-    select: { id: true },
+    where: { id, ...inInbox(userId) },
+    select: { status: true },
   });
-  return row ? "accepted" : "gone";
+  if (!row) return "gone";
+  return row.status === "accepted" ? "accepted" : "answered";
 }
 
 export async function declineList(
@@ -315,26 +326,45 @@ const deleteUnseen = (tx: Prisma.TransactionClient, id: string) =>
     where: {
       id,
       senderRemovedAt: { not: null },
-      OR: [{ status: "declined" }, { recipientRemovedAt: { not: null } }],
+      recipientRemovedAt: { not: null },
     },
   });
 
-/** Removes an accepted list from the recipient's inbox. */
-export async function removeReceived(userId: string, id: string): Promise<"removed" | "gone"> {
+/**
+ * Whether the list that was just removed was still on the Lists page, not in
+ * History. Its row is locked by the removal, so it cannot change meanwhile.
+ */
+const wasUnfinished = async (tx: Prisma.TransactionClient, id: string) =>
+  (await tx.sentList.count({ where: { id, ...activeSent } })) > 0;
+
+/**
+ * Removes an accepted or declined list from what the recipient sees. `unfinished`
+ * is called for one that was still being shopped.
+ */
+export async function removeReceived(
+  userId: string,
+  id: string,
+  unfinished?: () => void,
+): Promise<"removed" | "gone"> {
   if (!isId(id)) return "gone";
   return getPrisma().$transaction(async (tx) => {
     const { count } = await tx.sentList.updateMany({
-      where: { id, ...inInbox(userId), status: "accepted" },
+      where: { id, ...inInbox(userId), status: { not: "waiting" } },
       data: { recipientRemovedAt: new Date() },
     });
     if (!count) return "gone";
+    if (await wasUnfinished(tx, id)) unfinished?.();
     await deleteUnseen(tx, id);
     return "removed";
   });
 }
 
-/** Removes an accepted or declined list from the sender's view. */
-export async function removeSent(userId: string, id: string): Promise<"removed" | "gone"> {
+/** The same for the sender. */
+export async function removeSent(
+  userId: string,
+  id: string,
+  unfinished?: () => void,
+): Promise<"removed" | "gone"> {
   if (!isId(id)) return "gone";
   return getPrisma().$transaction(async (tx) => {
     const { count } = await tx.sentList.updateMany({
@@ -342,6 +372,7 @@ export async function removeSent(userId: string, id: string): Promise<"removed" 
       data: { senderRemovedAt: new Date() },
     });
     if (!count) return "gone";
+    if (await wasUnfinished(tx, id)) unfinished?.();
     await deleteUnseen(tx, id);
     return "removed";
   });

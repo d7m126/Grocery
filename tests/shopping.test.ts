@@ -12,10 +12,12 @@ import { formatCount } from "@/lists/format";
 import { shopAction } from "@/sending/actions";
 import {
   acceptList,
+  activeSent,
   declineList,
   getSentList,
   listInbox,
   listSent,
+  pastSent,
   removeReceived,
   removeSent,
   viewStamp,
@@ -242,31 +244,35 @@ describe("finishing and reopening", () => {
     expect((await getShopping(me.id, id, "sent"))!.finished).toBe(false);
   });
 
-  it("orders the inbox: waiting, in progress, finished", async () => {
+  it("keeps waiting lists first among the active ones, and finished ones with the past", async () => {
     const { me, others, listId } = await sending();
     const them = others[0];
     for (const name of ["a", "b", "c"]) {
       await getPrisma().groceryList.update({ where: { id: listId }, data: { name } });
       await send(me, listId, [them]);
     }
-    const [a, b] = await rowsBetween(me.id, them.id);
-    await acceptList(them.id, a.id);
+    const [, b, c] = await rowsBetween(me.id, them.id);
     await acceptList(them.id, b.id);
+    await acceptList(them.id, c.id);
     await finishList(them.id, b.id, 1);
-    // The finished one is newer than the one in progress, the waiting one newest.
-    expect((await listInbox(them.id)).map((list) => [list.name, list.finished])).toEqual([
-      ["c", false],
-      ["a", false],
-      ["b", true],
+    // The waiting one is the oldest, and still comes first.
+    expect((await listInbox(them.id, activeSent)).map((list) => [list.name, list.status, list.finished])).toEqual([
+      ["a", "waiting", false],
+      ["c", "accepted", false],
     ]);
+    expect((await listInbox(them.id, pastSent)).map((list) => [list.name, list.finished])).toEqual([["b", true]]);
   });
 
-  it("shows the sender progress on the sent page", async () => {
+  it("shows the sender progress, and on the sent list's own page what is unavailable", async () => {
     const { me, them, id, items } = await received();
     await markItem(them.id, id, items[0], "bought");
     await markItem(them.id, id, items[1], "unavailable");
-    expect((await listSent(me.id))[0]).toMatchObject({ total: 3, done: 2, unavailable: 1, finished: false });
-    expect((await listInbox(them.id))[0]).toMatchObject({ itemCount: 3, done: 2, unavailable: 1 });
+    expect((await listSent(me.id))[0]).toMatchObject({ total: 3, done: 2, finished: false });
+    expect((await listInbox(them.id))[0]).toMatchObject({ itemCount: 3, done: 2 });
+    // The page of the list counts the unavailable ones from these.
+    const marks = { [items[0]]: "bought", [items[1]]: "unavailable" };
+    expect(await marksOf(me.id, id, "sent")).toEqual(marks);
+    expect((await getSentList(me.id, id, "sent"))!.items.map((item) => item.mark)).toEqual(["bought", "unavailable", null]);
     await finishList(them.id, id, 1);
     expect((await listSent(me.id))[0]).toMatchObject({ finished: true });
   });
@@ -703,7 +709,7 @@ describe("the form action", () => {
       await signedIn(user);
       for (const list of [id, crypto.randomUUID(), "nonsense"]) {
         for (const intent of ["mark", "finish", "reopen"]) {
-          expect(await press(intent, list, { itemId: items[0], mark: "bought" })).toBe("/inbox?note=gone");
+          expect(await press(intent, list, { itemId: items[0], mark: "bought" })).toBe("/?note=gone");
         }
       }
     }

@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 
-import styles from "@/app/sign-in/sign-in-form.module.css";
 import { formatPhone } from "@/auth/phone";
 import { requireUser } from "@/auth/session";
 import { EmptyState } from "@/components/empty-state";
 import { HouseholdIcon } from "@/components/icons";
-import { ListCards } from "@/components/list-cards";
 import { LiveStamp } from "@/components/live";
 import { PageHeader } from "@/components/page-header";
 import { PageOwner } from "@/components/page-owner";
@@ -44,14 +42,6 @@ export default async function HouseholdPage() {
         }
         empty={
           <EmptyState icon={<HouseholdIcon />} title={texts.emptyTitle} text={texts.emptyText} />
-        }
-        lists={
-          household &&
-          (household.lists.length === 0 ? (
-            <p className={styles.hint}>{texts.noLists}</p>
-          ) : (
-            <ListCards path="/household/lists" lists={household.lists} />
-          ))
         }
       />
     </>

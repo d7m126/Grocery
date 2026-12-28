@@ -1,11 +1,5 @@
 /* What the list pages add to the styles of the forms and of the contacts page. */
 
-/* A whole list card is a link. */
-.card {
-  color: var(--color-text);
-  text-decoration: none;
-}
-
 /* The field takes the width; the button keeps to its text. */
 .addRow {
   display: flex;

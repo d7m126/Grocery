@@ -382,7 +382,7 @@ async function leftUnsaved(browser: Browser, baseURL: string, name: string) {
   await query('INSERT INTO "ListItem" (id, "listId", name) VALUES ($1, $2, $3)', [randomUUID(), shared, "Secret milk"]);
 
   await failAdd(page, listId);
-  await openFromProfile(page, "/household");
+  await page.locator('nav a[href="/"]').click();
   await page.locator(`a[href="/household/lists/${shared}"]`).click();
   await failMark(page, page.locator("button[aria-pressed]").first());
   const steps = pages[name]({ second, shared });

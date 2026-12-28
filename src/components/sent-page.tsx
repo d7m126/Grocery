@@ -4,6 +4,7 @@ import { formatAmount, formatDate } from "@/lists/format";
 import type { getSentList } from "@/sending/sent";
 
 import { PageHeader } from "./page-header";
+import header from "./page-header.module.css";
 import { SentButtons } from "./sent-buttons";
 import { ShoppingList } from "./shopping-list";
 
@@ -18,14 +19,28 @@ export async function SentPage({
   const locale = await getLocale();
   const { sending: texts, lists } = await getMessages();
 
+  // Waiting and unfinished lists are on the Lists page, the others in History.
+  const past = list.status === "declined" || list.finished;
+
   return (
     <>
-      <PageHeader back={`/${side}`}>
+      <PageHeader
+        back={past ? `/${side}` : "/"}
+        end={
+          side === "sent" && (
+            <span className={header.end}>
+              {texts.to} <bdi>{list.person}</bdi>
+            </span>
+          )
+        }
+      >
         <bdi>{list.name}</bdi>
       </PageHeader>
-      <p className={styles.wrap}>
-        {side === "inbox" ? texts.from : texts.to} <bdi>{list.person}</bdi>
-      </p>
+      {side === "inbox" && (
+        <p className={styles.wrap}>
+          {texts.from} <bdi>{list.person}</bdi>
+        </p>
+      )}
       <ShoppingList
         side={side}
         id={list.id}

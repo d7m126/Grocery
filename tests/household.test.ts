@@ -342,7 +342,7 @@ describe("shared lists", () => {
     await expect(createListAction({ id: 0, name: "", key: "" }, formData({ household: householdId, name: "Made", key: crypto.randomUUID() }))).rejects.toMatchObject({
       digest: expect.stringContaining(";/household/lists/"),
     });
-    expect(await change(member, { ...scope, intent: "deleteList" })).toBe("/household");
+    expect(await change(member, { ...scope, intent: "deleteList" })).toBe("/");
     expect((await listLists(shelfOf(member, householdId))).map((l) => l.name)).toEqual(["Made"]);
   });
 

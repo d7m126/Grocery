@@ -1,24 +1,26 @@
 import Link from "next/link";
 
-import rows from "@/app/contacts/page.module.css";
-import cards from "@/app/lists/lists.module.css";
-import form from "@/app/sign-in/sign-in-form.module.css";
+import card from "@/app/profile/page.module.css";
 import { getLocale, getMessages } from "@/i18n/server";
-import { formatCount, formatDate, formatNumber } from "@/lists/format";
+import { formatDate } from "@/lists/format";
 
 import { Notice } from "./notice";
 import styles from "./sent.module.css";
 
-/** The switch between the two views, and what an action left to say. */
+/** What an action left to say on the page that it led to. */
+export async function ActionNote({ note }: Readonly<{ note: string | string[] | undefined }>) {
+  const { sending: texts } = await getMessages();
+  return typeof note === "string" && Object.hasOwn(texts.done, note) ? (
+    <Notice>{texts.done[note as keyof typeof texts.done]}</Notice>
+  ) : null;
+}
+
+/** The switch between the two views of History, and what an action left to say. */
 export async function SentHeader({
   current,
   note,
 }: Readonly<{ current: "/inbox" | "/sent"; note: string | string[] | undefined }>) {
   const { sending: texts } = await getMessages();
-  const done =
-    typeof note === "string" && Object.hasOwn(texts.done, note)
-      ? texts.done[note as keyof typeof texts.done]
-      : null;
 
   return (
     <>
@@ -37,7 +39,7 @@ export async function SentHeader({
           </li>
         ))}
       </ul>
-      {done && <Notice>{done}</Notice>}
+      <ActionNote note={note} />
     </>
   );
 }
@@ -48,64 +50,41 @@ type Card = {
   person: string;
   status: "waiting" | "accepted" | "declined";
   createdAt: Date;
-  /** In the inbox. */
-  itemCount?: number;
-  /** In the sent lists, for the progress. */
-  total?: number;
-  finished: boolean;
-  done: number;
-  unavailable: number;
 };
 
-/** Received or sent lists, each a link to its page. */
+/** The finished and declined lists of History, each a link to its page. */
 export async function SentCards({
   side,
   lists,
 }: Readonly<{ side: "/inbox/list" | "/sent"; lists: Card[] }>) {
   const locale = await getLocale();
-  const { sending: texts, lists: listTexts, shopping } = await getMessages();
+  const { sending: texts, shopping } = await getMessages();
+  const newest = [...lists].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
   return (
-    <ul className={rows.list}>
-      {lists.map(
-        ({ id, name, person, status, createdAt, itemCount, total, finished, done, unavailable }) => (
-          <li key={id}>
-            <Link href={`${side}/${id}`} className={`${rows.row} ${cards.card}`}>
-              <span className={rows.name}>
+    <ul className={styles.cards}>
+      {newest.map(({ id, name, person, status, createdAt }) => (
+        <li key={id}>
+          {/* With large text the tag goes under the name. */}
+          <Link href={`${side}/${id}`} className={`${card.row} ${card.person}`}>
+            <span className={card.texts}>
+              <span className={card.name}>
                 <bdi>{name}</bdi>
               </span>
-              <span className={cards.wrap}>
+              <span className={card.detail}>
                 {side === "/sent" ? texts.to : texts.from} <bdi>{person}</bdi>
-              </span>
-              <span className={form.hint}>
-                {itemCount !== undefined && (
-                  <>
-                    {formatCount(locale, itemCount, listTexts.itemCount)}
-                    {" · "}
-                  </>
-                )}
+                {" · "}
                 <bdi>{formatDate(locale, createdAt)}</bdi>
               </span>
-              <span className={styles.status}>
-                {finished ? shopping.finished : texts.status[status]}
-              </span>
-              {status === "accepted" && (
-                <span>
-                  {shopping.progress
-                    .replace("#", formatNumber(locale, done))
-                    .replace("%", formatNumber(locale, itemCount ?? total ?? 0))}
-                  {unavailable > 0 && (
-                    <>
-                      {" · "}
-                      {formatCount(locale, unavailable, shopping.unavailableCount)}
-                    </>
-                  )}
-                </span>
-              )}
-            </Link>
-          </li>
-        ),
-      )}
+            </span>
+            {status === "declined" ? (
+              <span className={`${styles.tag} ${styles.declined}`}>{texts.status.declined}</span>
+            ) : (
+              <span className={styles.tag}>{shopping.finished}</span>
+            )}
+          </Link>
+        </li>
+      ))}
     </ul>
   );
 }

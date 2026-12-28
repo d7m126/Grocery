@@ -217,16 +217,35 @@ describe("the two views", () => {
     expect((await listSent(me.id)).map((r) => r.name)).toEqual(["d", "c", "b", "a"]);
   });
 
-  it("removes a declined list from the inbox only", async () => {
+  it.each(["sender first", "recipient first"])("keeps a declined list until both removed it, %s", async (order) => {
     const { me, them, id } = await oneSent();
     expect(await declineList(them.id, id)).toBe("declined");
     expect(await declineList(them.id, id)).toBe("declined");
-    expect(await listInbox(them.id)).toEqual([]);
-    expect(await getSentList(them.id, id, "inbox")).toBeNull();
-    expect(await acceptList(them.id, id)).toBe("gone");
+    expect(await acceptList(them.id, id)).toBe("answered");
+    expect(await cancelList(me.id, id)).toBe("answered");
+    expect((await row(id))!.status).toBe("declined");
+    expect(await listInbox(them.id)).toMatchObject([{ id, status: "declined", person: "Sender" }]);
+    expect(await getSentList(them.id, id, "inbox")).toMatchObject({ status: "declined", items: [{ name: "Milk" }] });
     expect(await listSent(me.id)).toMatchObject([{ status: "declined" }]);
-    expect(await removeSent(me.id, id)).toBe("removed");
-    expect(await removeSent(me.id, id)).toBe("gone");
+
+    const bySender = async () => {
+      expect(await removeSent(me.id, id)).toBe("removed");
+      expect(await removeSent(me.id, id)).toBe("gone");
+      expect(await getSentList(me.id, id, "sent")).toBeNull();
+    };
+    const byRecipient = async () => {
+      expect(await removeReceived(them.id, id)).toBe("removed");
+      expect(await removeReceived(them.id, id)).toBe("gone");
+      expect(await getSentList(them.id, id, "inbox")).toBeNull();
+      expect(await listInbox(them.id)).toEqual([]);
+      expect(await acceptList(them.id, id)).toBe("gone");
+      expect(await declineList(them.id, id)).toBe("gone");
+    };
+    const [first, second] = order === "sender first" ? [bySender, byRecipient] : [byRecipient, bySender];
+    await first();
+    expect(await row(id)).not.toBeNull();
+    expect(await itemRows(id)).toBe(1);
+    await second();
     expect(await row(id)).toBeNull();
     expect(await itemRows(id)).toBe(0);
   });

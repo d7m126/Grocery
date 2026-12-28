@@ -46,6 +46,10 @@ export const ar: Messages = {
   },
   lists: {
     title: "القوائم",
+    sentToYou: "وصلتك",
+    mine: "قوائمي",
+    sentByYou: "أرسلتها",
+    shared: "مشتركة",
     emptyTitle: "لا توجد قوائم بعد",
     emptyText: "ستظهر قوائم مشترياتك هنا.",
     newList: "قائمة جديدة",
@@ -218,8 +222,8 @@ export const ar: Messages = {
   },
   inbox: {
     title: "السجل",
-    emptyTitle: "صندوق الوارد فارغ",
-    emptyText: "ستظهر هنا القوائم التي يرسلها إليك الآخرون.",
+    emptyTitle: "السجل فارغ",
+    emptyText: "تظهر هنا القوائم التي تصلك بعد أن تنتهي أو تُرفض.",
   },
   sending: {
     title: "إرسال القائمة",
@@ -231,10 +235,11 @@ export const ar: Messages = {
     received: "المستلمة",
     sent: "المرسلة",
     sentTitle: "القوائم المرسلة",
-    sentEmptyTitle: "لم ترسل شيئًا بعد",
-    sentEmptyText: "افتح إحدى قوائمك لترسلها إلى جهة اتصال.",
+    sentEmptyTitle: "السجل فارغ",
+    sentEmptyText: "تظهر هنا القوائم التي ترسلها بعد أن تنتهي أو تُرفض.",
     from: "من:",
     to: "إلى:",
+    waitingForAnswer: "بانتظار الرد",
     status: {
       waiting: "بانتظار الرد",
       accepted: "مقبولة",
@@ -244,7 +249,7 @@ export const ar: Messages = {
     decline: "رفض",
     cancel: "إلغاء الإرسال",
     remove: "إزالة",
-    removeReceivedQuestion: "هل تريد إزالة هذه القائمة من الوارد؟",
+    removeReceivedQuestion: "هل تريد إزالة هذه القائمة؟",
     removeSentQuestion: "هل تريد إزالة هذه القائمة من قوائمك المرسلة؟",
     removeConfirm: "نعم، أزِلها",
     done: {
@@ -322,8 +327,7 @@ export const ar: Messages = {
     emptyText: "ستظهر هنا القوائم التي تشاركها مع أهل بيتك.",
     nameLabel: "اسم البيت",
     create: "أنشئ البيت",
-    lists: "القوائم المشتركة",
-    noLists: "لا توجد قوائم مشتركة بعد.",
+    listsElsewhere: "تجد قوائم البيت في صفحة القوائم.",
     members: "الأعضاء",
     owner: "المالك",
     you: "أنت",
@@ -395,7 +399,7 @@ export const ar: Messages = {
     editName: "تعديل اسمك",
     noHousehold: "لست في بيت بعد",
     history: "السجل",
-    historyText: "القوائم المنتهية",
+    historyText: "القوائم المنتهية والمرفوضة",
     language: "اللغة",
     people: {
       zero: "لا أحد",

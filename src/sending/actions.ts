@@ -48,9 +48,9 @@ export async function sendAction(_previous: SendState, formData: FormData): Prom
   // the message.
   if (result !== "sent") return { ...state, error: result };
 
-  revalidatePath("/sent");
+  revalidatePath("/");
   // Outside the try: redirect works by throwing.
-  redirect("/sent?note=sent");
+  redirect("/?note=sent");
 }
 
 const buttons = {
@@ -72,22 +72,27 @@ export async function sentAction(_previous: SentState, formData: FormData): Prom
   if (!button) return { ...state, error: "unavailable" };
 
   let result;
+  let unfinished = false;
   try {
-    result = await button.run(user.id, id);
+    result = await button.run(user.id, id, () => (unfinished = true));
   } catch (error) {
     console.error("Changing a sent list failed:", error);
     return { ...state, error: "unavailable" };
   }
 
-  const overview = button.side === "/sent" ? "/sent" : "/inbox";
-  // The page of a list that is gone could only say "not found".
+  const history = button.side === "/sent" ? "/sent" : "/inbox";
+  revalidatePath("/");
+  revalidatePath(history);
+  // The page of a list that is gone could only say "not found". Removing a
+  // finished or declined list is said in History, where it was; what else ends
+  // here is said on Lists.
   if (result !== "accepted" && result !== "answered") {
-    revalidatePath(overview);
-    redirect(`${overview}?note=${result}`);
+    redirect(`${result === "removed" && !unfinished ? history : "/"}?note=${result}`);
   }
 
-  revalidatePath(overview);
   revalidatePath(`${side}/${id}`);
+  // Set where accepting is followed by the list itself.
+  if (result === "accepted" && text(formData, "open")) redirect(`${side}/${id}`);
   return result === "accepted" ? { ...state, done: result } : { ...state, error: result };
 }
 
@@ -122,8 +127,9 @@ export async function shopAction(_previous: ShopState, formData: FormData): Prom
     return { ...state, error: "unavailable" };
   }
 
+  revalidatePath("/");
   revalidatePath("/inbox");
-  if (result === "gone") redirect("/inbox?note=gone");
+  if (result === "gone") redirect("/?note=gone");
   revalidatePath(path);
   if (result === "unmarked") return { ...state, error: result };
   // "finished" answers both finishing and a mark that came too late.

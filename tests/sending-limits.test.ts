@@ -162,7 +162,7 @@ describe("races", () => {
       const { them, id } = await oneSent();
       const [accepted, declined] = await Promise.all([acceptList(them.id, id), declineList(them.id, id)]);
       expect([accepted, declined]).toEqual(
-        (await row(id))!.status === "accepted" ? ["accepted", "answered"] : ["gone", "declined"],
+        (await row(id))!.status === "accepted" ? ["accepted", "answered"] : ["answered", "declined"],
       );
     }
   });

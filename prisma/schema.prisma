@@ -192,8 +192,8 @@ model SentList {
   name               String
   status             SentStatus @default(waiting)
   createdAt          DateTime   @default(now()) @db.Timestamptz(3)
-  // Set when it left that person's view. A declined list has also left the
-  // recipient's.
+  // Set when that person removed it from their view. A declined list stays in
+  // both until then.
   senderRemovedAt    DateTime?  @db.Timestamptz(3)
   recipientRemovedAt DateTime?  @db.Timestamptz(3)
   // Set while the recipient has finished shopping it: the marks are then fixed.

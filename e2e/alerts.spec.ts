@@ -201,7 +201,8 @@ test("a hidden page does not ask, and asks again when it is back", async ({ page
   const user = await start(context, baseURL!);
   await page.clock.install();
   const asked = counting(page);
-  await page.goto("/", { waitUntil: "networkidle" });
+  // A page with no requests of its own: the Lists page brings the counts itself.
+  await page.goto("/lists/new", { waitUntil: "networkidle" });
   await visibility(page, "hidden");
   await request(user.phone);
   await page.clock.runFor(90_000);
@@ -218,7 +219,7 @@ test("asking stops once it is refused, and the counts go", async ({ page, contex
   await request(user.phone);
   await page.clock.install();
   const asked = counting(page);
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/lists/new", { waitUntil: "networkidle" });
   await expect(badge(page, "/profile")).toHaveText("1");
 
   await query('DELETE FROM "Session" WHERE "userId" = $1', [user.userId]);
@@ -229,7 +230,7 @@ test("asking stops once it is refused, and the counts go", async ({ page, contex
   for (let i = 0; i < 3; i++) await page.clock.runFor(30_000);
   expect(asked).toHaveLength(1);
   // The page stays: nothing was asked of the user.
-  await expect(page).toHaveURL(`${baseURL}/`);
+  await expect(page).toHaveURL(`${baseURL}/lists/new`);
 });
 
 test("nothing is asked or shown signed out, on sign-in or on welcome", async ({ page, context, baseURL }) => {

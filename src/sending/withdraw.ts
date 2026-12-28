@@ -3,8 +3,8 @@ import type { Prisma } from "@/generated/prisma/client";
 /**
  * Deals with the household invitations and lists between two people who are no
  * longer contacts: waiting invitations and lists are withdrawn, and accepted
- * lists stay with the recipient only. Declined ones stay with the sender. Call
- * it in the transaction that ends the contact.
+ * lists stay with the recipient only. Declined ones stay as they are, with both.
+ * Call it in the transaction that ends the contact.
  */
 export async function withdrawBetween(tx: Prisma.TransactionClient, one: string, other: string) {
   const between = {
