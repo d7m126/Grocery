@@ -43,7 +43,7 @@ export default async function SendPage({ params }: Readonly<{ params: Promise<{ 
     <>
       <PageOwner userId={user.id} />
       <PageHeader back={`${mine ? "" : "/household"}/lists/${list.id}`}>{texts.title}</PageHeader>
-      <p className={styles.wrap}>
+      <p className={`${form.hint} ${styles.wrap}`}>
         <bdi>{list.name}</bdi>
         {" · "}
         {formatCount(locale, list.items.length, lists.itemCount)}

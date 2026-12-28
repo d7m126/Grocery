@@ -66,6 +66,20 @@ header.header:has(.end) h1 {
   }
 }
 
+/* Large text: a button at the end, such as a list's options, would leave the
+   title a few letters a line, so the title gets the line under both. */
+@media (max-width: 18em) {
+  header.header:has(button) {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  header.header:has(button) h1 {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 .back {
   display: flex;
   flex: none;

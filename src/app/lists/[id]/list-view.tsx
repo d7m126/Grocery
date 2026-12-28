@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useActionState,
   useEffect,
@@ -7,6 +8,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { useFormStatus } from "react-dom";
@@ -14,9 +16,15 @@ import { useFormStatus } from "react-dom";
 import rows from "@/app/contacts/page.module.css";
 import own from "@/app/lists/lists.module.css";
 import styles from "@/app/sign-in/sign-in-form.module.css";
+import bar from "@/components/bottom-bar.module.css";
+import big from "@/components/buttons.module.css";
+import { ChevronIcon, MoreIcon, PencilIcon, SendIcon, TrashIcon } from "@/components/icons";
+import { PageHeader } from "@/components/page-header";
 import { sent, usePendingAdds, type Failed } from "@/components/pending-adds";
+import { Sheet } from "@/components/sheet";
+import sheetStyles from "@/components/sheet.module.css";
 import { useMessages } from "@/i18n/client";
-import { mayFocus } from "@/lib/focus";
+import { focusHeading, mayFocus } from "@/lib/focus";
 import { listAction } from "@/lists/actions";
 import {
   asUuid,
@@ -54,15 +62,58 @@ type Form = {
   /** Sent with every form of a household list. */
   scope: { household?: string };
   action: (formData: FormData) => void;
-  pending: boolean;
 };
+
+/** What the sheet shows. */
+type Opened = {
+  kind: "menu" | "rename" | "delete" | "item";
+  /** For "item": as it was when opened, so that changes meanwhile leave it. */
+  item?: Row;
+  /** What the fields start with; `name` is the list's for "rename". */
+  values: ItemValues;
+  /** The answer before it was opened, which is not about it. */
+  since: number;
+  /** The latest answer that `values` were taken from. */
+  version: number;
+  /** A new form for every opening. */
+  opening: number;
+};
+
+/** Whether an answer is about what the sheet shows. */
+const answers = (sheet: Opened, { id, intent, itemId }: ListState) => {
+  if (id === sheet.since) return false;
+  if (sheet.kind === "rename") return intent === "rename";
+  if (sheet.kind === "delete") return intent === "deleteList";
+  return (intent === "edit" || intent === "remove") && itemId === sheet.item?.id;
+};
+
+/** The sheet after an answer: on an error it keeps what was typed. */
+const withAnswer = (sheet: Opened, state: ListState): Opened =>
+  state.error && (state.intent === "edit" || state.intent === "rename") && answers(sheet, state)
+    ? { ...sheet, values: state.values, version: state.id }
+    : sheet;
+
+/** The sheet asked for in the address, without JavaScript or before it loaded. */
+function sheetFor(
+  asked: string | undefined,
+  items: Row[],
+  name: string,
+  state: ListState,
+): Opened | null {
+  if (!asked || (state.done && state.done !== "added")) return null;
+  const kind = asked === "menu" || asked === "rename" || asked === "delete" ? asked : "item";
+  const item = kind === "item" ? items.find((other) => other.id === asked) : undefined;
+  if (kind === "item" && !item) return null;
+  const values = item?.values ?? { ...emptyItem, name };
+  return withAnswer({ kind, item, values, since: 0, version: 0, opening: 0 }, state);
+}
 
 /**
  * The latest answer that belongs to one form, so that using another part of the
  * page leaves what is being typed there.
  */
 function useOwnAnswer(state: ListState, mine: boolean) {
-  // A row can appear after an answer that was not for it, such as a new item.
+  // The page may be shown again after an answer that was not for this form.
   const [answer, setAnswer] = useState<ListState>(() =>
     mine || !state.intent ? state : { id: 0, values: emptyItem, key: state.key },
   );
@@ -75,7 +126,6 @@ const focusField = (form: HTMLFormElement | null, error: ListState["error"]) => 
   if (!mayFocus(form)) return;
   const field = form?.elements.namedItem(fieldOf(error) ?? "name");
   if (!(field instanceof HTMLElement)) return;
-  field.closest("details")?.setAttribute("open", "");
   field.focus();
 };
 
@@ -84,9 +134,8 @@ const hidden = (fields: Record<string, string>) =>
     <input key={name} type="hidden" name={name} value={value} />
   ));
 
-// On a household list, a call that fails must not replace the page, with what
-// is typed there.
-const sharedListAction = caught<ListState>(listAction, (formData, error) => ({
+// A call that fails must not replace the page, with what is typed there.
+const listCall = caught<ListState>(listAction, (formData, error) => ({
   id: Date.now(),
   intent: sent(formData, "intent") as ListState["intent"],
   itemId: sent(formData, "itemId"),
@@ -108,13 +157,10 @@ const randomKey = () =>
     ).join(""),
   );
 
-const ITEM_FIELDS = ["name", "quantity", "unit", "note"] as const;
-
-const control = (form: HTMLFormElement, name: string) =>
-  form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
+const control = (form: HTMLFormElement) => form.elements.namedItem("name") as HTMLInputElement;
 
 /** What the page says after the latest change. */
-type Said = { id: number; done?: ListState["done"] };
+type Said = { id: number; done?: ListState["done"]; error?: ListState["error"] };
 
 /**
  * With JavaScript the form is cleared as soon as it is sent, so that the next
@@ -131,12 +177,15 @@ function AddItem({
   state,
   onSend,
   onAnswer,
+  tinted,
 }: Readonly<
   Pick<Form, "listId" | "scope" | "action"> & {
     listName: string;
     state: ListState;
     onSend: () => void;
     onAnswer: (said: Said) => void;
+    /** The "Add" button in a light colour, where another button is the main one. */
+    tinted: boolean;
   }
 >) {
   const texts = useMessages().lists;
@@ -148,11 +197,8 @@ function AddItem({
   const { show, leave, rename } = adds;
   const failed = adds.failed.filter((item) => item.listId === listId && !item.inForm);
   const form = useRef<HTMLFormElement>(null);
-  const more = useRef<HTMLDetailsElement>(null);
-  const usedMore = useRef(false);
   // Empty after success. React resets the form after its action, to this.
   const values = answer.error ? answer.values : emptyItem;
-  const { quantity, unit, note } = answer.values;
 
   useEffect(() => {
     const shown = latest ?? answer;
@@ -166,13 +212,11 @@ function AddItem({
   }, [listId, show, leave]);
   useEffect(() => rename(listId, listName), [listId, listName, rename]);
 
-  const isEmpty = (node: HTMLFormElement) =>
-    ITEM_FIELDS.every((name) => !control(node, name).value);
+  const isEmpty = (node: HTMLFormElement) => !control(node).value;
 
   /** Puts an item that was not added back into the form. */
   const restore = (node: HTMLFormElement, item: Failed) => {
-    for (const name of ITEM_FIELDS) control(node, name).value = sent(item.data, name);
-    if (ITEM_FIELDS.slice(1).some((name) => sent(item.data, name))) more.current!.open = true;
+    control(node).value = sent(item.data, "name");
     setLatest({ id: item.id, error: item.error });
     adds.hold(item.key);
   };
@@ -200,7 +244,7 @@ function AddItem({
       (item) =>
         item.listId === listId &&
         item.inForm &&
-        ITEM_FIELDS.every((name) => sent(data, name) === sent(item.data, name)),
+        sent(data, "name") === sent(item.data, "name"),
     );
     if (held) return held.key;
     return adds.claimKey(answer.key) ? answer.key : randomKey();
@@ -213,24 +257,20 @@ function AddItem({
     data.set("key", keyFor(data));
     // What was in the form is what is sent now, changed or not.
     adds.forgetHeld(listId);
-    // The extra fields stay open for people who use them.
-    const uses = ITEM_FIELDS.slice(1).some((name) => sent(data, name));
-    if (uses || usedMore.current) more.current!.open = uses;
-    usedMore.current = uses;
-    for (const name of ITEM_FIELDS) control(node, name).value = "";
-    control(node, "name").focus();
+    control(node).value = "";
+    control(node).focus({ preventScroll: true });
     setLatest({ id: 0 });
     send(data);
   };
 
   const dismiss = (item: Failed) => {
     adds.dismiss(item.key);
-    control(form.current!, "name").focus();
+    control(form.current!).focus();
   };
 
   const retry = (item: Failed) => {
     const node = form.current!;
-    control(node, "name").focus();
+    control(node).focus();
     // Something to correct goes back into the form, if there is room.
     if (fieldOf(item.error) && isEmpty(node)) restore(node, item);
     else send(item.data);
@@ -244,22 +284,67 @@ function AddItem({
       onInput={(event) => {
         if (isEmpty(event.currentTarget)) adds.forgetHeld(listId);
       }}
-      className={`${styles.form} ${rows.section}`}
+      className={styles.form}
     >
       {/* The key is for sending without JavaScript, and see keyFor. */}
       {hidden({ intent: "add", listId, ...scope, key: answer.key })}
-      <label htmlFor="add-name">{texts.itemName}</label>
+      {failed.length > 0 && (
+        <div className={own.failed}>
+          {failed.map((item) => {
+            const id = `failed-${item.key}`;
+            return (
+              <div key={id} className={rows.row}>
+                <p id={id} role="alert">
+                  <bdi className={rows.name}>{sent(item.data, "name")}</bdi>
+                  <br />
+                  <span className={styles.error}>{texts.errors[item.error]}</span>
+                </p>
+                <div className={rows.actions}>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    aria-describedby={id}
+                    // A second tap would hit the item that moved up.
+                    onClick={(event) => {
+                      if (event.detail <= 1) retry(item);
+                    }}
+                  >
+                    {texts.retry}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    aria-describedby={id}
+                    onClick={(event) => {
+                      if (event.detail <= 1) dismiss(item);
+                    }}
+                  >
+                    {texts.dismiss}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {error && (
+        <p id="add-error" className={styles.error} role="alert">
+          <span key={answerId}>{texts.errors[error]}</span>
+        </p>
+      )}
       <div className={own.addRow}>
         <NameField
           id="add"
           values={values}
           error={error}
+          aria-label={texts.addItem}
+          placeholder={`${texts.addItem}…`}
           // Without JavaScript the page is loaded again after adding.
           autoFocus={answer.done === "added"}
         />
         <button
           type="submit"
-          className={styles.primary}
+          className={tinted ? `${styles.primary} ${own.tinted}` : styles.primary}
           // The second tap of a double tap would only find the form empty.
           onClick={(event) => {
             if (event.detail > 1) event.preventDefault();
@@ -268,60 +353,17 @@ function AddItem({
           {texts.add}
         </button>
       </div>
-      {error && (
-        <p id="add-error" className={styles.error} role="alert">
-          <span key={answerId}>{texts.errors[error]}</span>
-        </p>
-      )}
-      {/* Stays open for people who use these fields. */}
-      <details
-        ref={more}
-        className={own.more}
-        open={Boolean(quantity || unit || note) || undefined}
-      >
-        <summary>{texts.more}</summary>
-        <div className={own.fields}>
-          <DetailFields id="add" values={values} error={error} version={answer.id} />
-        </div>
-      </details>
-      {failed.map((item) => {
-        const id = `failed-${item.key}`;
-        return (
-          <div key={id} className={rows.row}>
-            <p id={id} role="alert">
-              <bdi className={rows.name}>{sent(item.data, "name")}</bdi>
-              <br />
-              <span className={styles.error}>{texts.errors[item.error]}</span>
-            </p>
-            <div className={rows.actions}>
-              <button
-                type="button"
-                className={styles.secondary}
-                aria-describedby={id}
-                // A second tap would hit the item that moved up.
-                onClick={(event) => {
-                  if (event.detail <= 1) retry(item);
-                }}
-              >
-                {texts.retry}
-              </button>
-              <button
-                type="button"
-                className={styles.secondary}
-                aria-describedby={id}
-                onClick={(event) => {
-                  if (event.detail <= 1) dismiss(item);
-                }}
-              >
-                {texts.dismiss}
-              </button>
-            </div>
-          </div>
-        );
-      })}
     </form>
   );
 }
+
+/**
+ * For buttons that remove: the second tap of a double tap may land on one that
+ * the first has just brought there.
+ */
+const ignoreSecondTap = (event: MouseEvent) => {
+  if (event.detail > 1) event.preventDefault();
+};
 
 /** The fields of an edit form, read-only while it is being sent. */
 function EditFields({
@@ -374,337 +416,414 @@ function RenameInput({ value, error }: Readonly<{ value: string; error: ListStat
   );
 }
 
-function ItemRow({
-  listId,
-  scope,
-  action,
-  pending,
-  state,
-  item,
-  onRemove,
-  shared,
-}: Readonly<
-  Form & {
-    state: ListState;
-    item: Row;
-    onRemove: (form: HTMLFormElement) => void;
-    shared?: {
-      head: Household["head"];
-      /** Removed by someone else while its edit form was open. */
-      removed: boolean;
-      onEditing: (open: boolean) => void;
-    };
-  }
->) {
-  const texts = useMessages().lists;
-  const answer = useOwnAnswer(state, state.intent === "edit" && state.itemId === item.id);
-  // The number of the last saved edit: a new one closes the form.
-  const [saved, setSaved] = useState(0);
-  // On a household list the open form keeps the values it was opened with, so
-  // that a change by someone else does not disturb it: the last edit wins.
-  const [opened, setOpened] = useState<ItemValues>();
-  if (answer.done && answer.id !== saved) {
-    setSaved(answer.id);
-    setOpened(undefined);
-  }
-  const form = useRef<HTMLFormElement>(null);
-  const summary = useRef<HTMLElement>(null);
-  const id = `item-${item.id}`;
-  const values = answer.error ? answer.values : (opened ?? item.values);
-
-  useEffect(() => {
-    if (!answer.id) return;
-    if (!answer.done) focusField(form.current, answer.error);
-    else if (mayFocus(form.current)) summary.current?.focus();
-  }, [answer]);
-
-  return (
-    <li className={shared && !shared.removed ? `${rows.row} ${rows.tight}` : rows.row}>
-      {!shared ? (
-        <div id={id}>
-          <p className={rows.name}>
-            <bdi>{item.name}</bdi>
-          </p>
-          {item.amount && <p>{item.amount}</p>}
-          {item.note && (
-            <p className={`${styles.hint} ${own.wrap}`} dir="auto">
-              {item.note}
-            </p>
-          )}
-        </div>
-      ) : (
-        <>
-          <span id={id} hidden>
-            {item.name}
-          </span>
-          {shared.removed ? (
-            <div>
-              <p className={rows.name}>
-                <bdi>{item.name}</bdi>
-              </p>
-              <p role="alert" className={styles.error}>
-                {texts.errors.itemGone}
-              </p>
-            </div>
-          ) : (
-            shared.head(item)
-          )}
-        </>
-      )}
-      <div className={rows.actions}>
-        <details
-          key={saved}
-          className={rows.confirm}
-          open={Boolean(answer.error) || undefined}
-          onToggle={
-            shared &&
-            ((event) => {
-              const { open } = event.currentTarget;
-              setOpened((now) => (open ? (now ?? item.values) : undefined));
-              shared.onEditing(open);
-            })
-          }
-        >
-          <summary
-            ref={summary}
-            id={`edit-${item.id}`}
-            className={styles.secondary}
-            aria-describedby={id}
-          >
-            {texts.edit}
-          </summary>
-          <form ref={form} action={action} className={`${styles.form} ${rows.question}`}>
-            {hidden({ intent: "edit", listId, ...scope, itemId: item.id })}
-            <div className={own.fields}>
-              <EditFields id={id} values={values} error={answer.error} version={answer.id} />
-              {answer.error && (
-                <p id={`${id}-error`} className={styles.error} role="alert">
-                  <span key={answer.id}>{texts.errors[answer.error]}</span>
-                </p>
-              )}
-              <button type="submit" className={styles.primary} disabled={pending}>
-                {texts.save}
-              </button>
-            </div>
-          </form>
-        </details>
-        {!shared?.removed && (
-          <form action={action} onSubmit={(event) => onRemove(event.currentTarget)}>
-            {hidden({ intent: "remove", listId, ...scope, itemId: item.id })}
-            <button
-              type="submit"
-              className={`${styles.secondary} ${rows.danger}`}
-              disabled={pending}
-              aria-describedby={id}
-            >
-              {texts.remove}
-            </button>
-          </form>
-        )}
-      </div>
-    </li>
-  );
-}
-
-function ListSettings({
-  listId,
-  scope,
-  action,
-  pending,
-  state,
-  name,
-}: Readonly<Form & { state: ListState; name: string }>) {
-  const messages = useMessages();
-  const texts = messages.lists;
-  const renamed = useOwnAnswer(state, state.intent === "rename");
-  const deleted = useOwnAnswer(state, state.intent === "deleteList");
-  // The number of the last successful rename: a new one closes the form.
-  const [saved, setSaved] = useState(0);
-  if (renamed.done && renamed.id !== saved) setSaved(renamed.id);
-  const form = useRef<HTMLFormElement>(null);
-  const summary = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (!renamed.id) return;
-    if (!renamed.done) focusField(form.current, undefined);
-    else if (mayFocus(form.current)) summary.current?.focus();
-  }, [renamed]);
-
-  return (
-    <div className={rows.actions}>
-      <details key={saved} className={rows.confirm} open={Boolean(renamed.error) || undefined}>
-        <summary ref={summary} className={styles.secondary}>
-          {texts.rename}
-        </summary>
-        <form ref={form} action={action} className={`${styles.form} ${rows.question}`}>
-          {hidden({ intent: "rename", listId, ...scope })}
-          <div className={own.fields}>
-            <label htmlFor="rename">{texts.renameLabel}</label>
-            <RenameInput
-              value={renamed.error ? renamed.values.name : name}
-              error={renamed.error}
-            />
-            {renamed.error && (
-              <p id="rename-error" className={styles.error} role="alert">
-                <span key={renamed.id}>{texts.errors[renamed.error]}</span>
-              </p>
-            )}
-            <button type="submit" className={styles.primary} disabled={pending}>
-              {texts.saveName}
-            </button>
-          </div>
-        </form>
-      </details>
-      <details className={rows.confirm} open={Boolean(deleted.error) || undefined}>
-        <summary className={`${styles.secondary} ${rows.danger}`}>{texts.delete}</summary>
-        <div className={rows.question}>
-          <p>{scope.household ? messages.household.deleteListQuestion : texts.deleteQuestion}</p>
-          {deleted.error && (
-            <p className={styles.error} role="alert">
-              <span key={deleted.id}>{texts.errors[deleted.error]}</span>
-            </p>
-          )}
-          <form action={action}>
-            {hidden({ intent: "deleteList", listId, ...scope })}
-            <button
-              type="submit"
-              className={`${styles.secondary} ${rows.danger}`}
-              disabled={pending}
-            >
-              {texts.deleteConfirm}
-            </button>
-          </form>
-        </div>
-      </details>
-    </div>
-  );
-}
-
 export function ListView({
   listId,
   name,
   newKey,
   items,
+  asked,
   household,
 }: Readonly<{
   listId: string;
   name: string;
   newKey: string;
   items: Row[];
+  /** The sheet asked for in the address. */
+  asked?: string;
   household?: Household;
 }>) {
-  const texts = useMessages().lists;
-  const [state, action, pending] = useActionState(household ? sharedListAction : listAction, {
+  const messages = useMessages();
+  const texts = messages.lists;
+  const [state, action, pending] = useActionState(listCall, {
     id: 0,
     values: emptyItem,
     key: newKey,
   } satisfies ListState);
-  const scope = household ? { household: household.id } : {};
-  const form = { listId, scope, action, pending, state };
+  const scope: Record<string, string> = household ? { household: household.id } : {};
+  const form = { listId, scope, action };
 
-  // Items of a household list whose edit form is open, kept in their place if
-  // someone else removes them: what is typed there is not lost without a word.
-  const [editing, setEditing] = useState<Record<string, { item: Row; index: number }>>({});
-  const setOpen = (item: Row, index: number, open: boolean) =>
-    setEditing((now) => {
-      const next = { ...now };
-      if (open) next[item.id] = { item, index };
-      else delete next[item.id];
-      return next;
+  // One sheet for everything: an item, or the options of the list. Without
+  // JavaScript the buttons that open it load the page again with it in place.
+  const [sheet, setSheet] = useState(() => sheetFor(asked, items, name, state));
+  const openings = useRef(0);
+  const opener = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const fields = useRef<HTMLFormElement>(null);
+
+  const show = (kind: Opened["kind"], item?: Row) => {
+    openings.current += 1;
+    setSheet({
+      kind,
+      item,
+      values: item?.values ?? { ...emptyItem, name },
+      since: state.id,
+      version: 0,
+      opening: openings.current,
     });
-  const listed = [...items];
-  for (const { item, index } of Object.values(editing).sort((a, b) => a.index - b.index)) {
-    if (!items.some((other) => other.id === item.id)) listed.splice(index, 0, item);
-  }
+  };
+  /** For a button that opens the sheet, or changes what it shows. */
+  const press =
+    (kind: Opened["kind"], item?: Row) => (event: MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      // A button in the sheet goes with it; the focus returns to what opened it.
+      if (!content.current?.contains(event.currentTarget)) opener.current = event.currentTarget;
+      show(kind, item);
+    };
+  const opens = (value: string) => ({ type: "submit", form: "sheets", name: "sheet", value }) as const;
+
+  const close = () => {
+    setSheet(null);
+    // What opened it may be gone, such as an item that someone else removed.
+    if (!opener.current?.isConnected) focusHeading();
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+  };
 
   // The latest answer, unless an item has been added since.
   const [said, setSaid] = useState<Said>(state);
   const [seen, setSeen] = useState(state.id);
+  // The last error that the sheet has shown: not said again once it is closed.
+  const [inSheet, setInSheet] = useState(() =>
+    sheet && answers(sheet, state) ? state.id : undefined,
+  );
   if (state.id !== seen) {
     setSeen(state.id);
     setSaid(state);
-    // Saved, or gone for good: nothing is left to keep it for.
-    const { intent, itemId, done, error } = state;
-    if ((intent === "edit" || intent === "remove") && itemId && (done || error === "itemGone")) {
-      setEditing((now) => {
-        const next = { ...now };
-        delete next[itemId];
-        return next;
-      });
-    }
+    if (sheet && answers(sheet, state)) setInSheet(state.id);
+    if (state.done && state.done !== "added") setSheet(null);
+    else if (sheet) setSheet(withAnswer(sheet, state));
   }
-
-  // Errors that no form can show: a removal, or a row that is gone.
+  const error = sheet && answers(sheet, state) ? state.error : undefined;
+  // An answer with no sheet to show it, such as for an item that is gone
+  // without JavaScript. Until an item has been added since.
   const failure =
-    state.intent === "remove" || state.error === "itemGone" ? state.error : undefined;
-  const error = said === state ? failure : undefined;
-  const message = useRef<HTMLParagraphElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  // The remove form that was sent, and where the focus goes when its row is gone.
-  const removal = useRef<HTMLFormElement>(null);
-  const neighbour = useRef<string>(undefined);
+    !sheet && said === state && inSheet !== state.id && state.intent !== "add"
+      ? state.error
+      : undefined;
 
   useEffect(() => {
-    if (!mayFocus(removal.current)) return;
-    if (message.current) message.current.focus();
-    else if (state.done === "removed") {
-      const next = document.getElementById(`edit-${neighbour.current}`);
-      (next ?? heading.current)?.focus();
-    }
+    if (state.error) focusField(fields.current, state.error);
   }, [state]);
+
+  // Where the focus goes when the removed item's button is gone. Before the
+  // sheet has closed, which is when it is focused.
+  const neighbour = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    if (state.done !== "removed") return;
+    const next = document.getElementById(`open-${neighbour.current}`);
+    const heading = document.querySelector<HTMLElement>("main h1");
+    heading?.setAttribute("tabindex", "-1");
+    opener.current = next ?? heading;
+  }, [state]);
+
+  // The sheet shows something else: the focus goes into it.
+  const kind = sheet?.kind;
+  const previous = useRef<Opened["kind"]>(undefined);
+  useEffect(() => {
+    if (kind && previous.current !== kind) {
+      const node = content.current;
+      // Opening puts it on the first control, unless one is named. Not so for a
+      // sheet asked for in the address, which this opens too.
+      const first = previous.current && "input:not([type=hidden]), a, button";
+      (
+        node?.querySelector<HTMLElement>("[data-focus]") ??
+        (first ? node?.querySelector<HTMLElement>(first) : null)
+      )?.focus();
+    }
+    previous.current = kind;
+  }, [kind]);
+
+  // What was added here is scrolled to; it is at the end of the list.
+  const known = useRef(new Set(items.map((item) => item.id)));
+  const expected = useRef(0);
+  useEffect(() => {
+    const added = items.filter((item) => !known.current.has(item.id));
+    known.current = new Set(items.map((item) => item.id));
+    if (!added.length || !expected.current) return;
+    expected.current = Math.max(0, expected.current - added.length);
+    document.getElementById(`row-${added.at(-1)!.id}`)?.scrollIntoView({ block: "nearest" });
+  }, [items]);
+
+  const message = (id?: string) =>
+    error && (
+      <p id={id} className={styles.error} role="alert">
+        <span key={state.id}>{texts.errors[error]}</span>
+      </p>
+    );
+  const cancel = (label: string, focused?: boolean) => (
+    <button
+      type="button"
+      className={`${big.big} ${big.cancel}`}
+      disabled={pending}
+      data-focus={focused || undefined}
+      onClick={() => setSheet(null)}
+    >
+      {label}
+    </button>
+  );
+
+  const sheetContent = () => {
+    if (!sheet) return null;
+    if (sheet.kind === "menu") {
+      return (
+        <>
+          <div className={own.menu}>
+            {household && items.length > 0 && (
+              <Link href={`/lists/${listId}/send`}>
+                <SendIcon />
+                {texts.send}
+              </Link>
+            )}
+            <button {...opens("rename")} onClick={press("rename")}>
+              <PencilIcon />
+              {texts.rename}
+            </button>
+            <button {...opens("delete")} className={own.danger} onClick={press("delete")}>
+              <TrashIcon />
+              {texts.delete}
+            </button>
+          </div>
+          <div className={sheetStyles.actions}>
+            <button
+              type="button"
+              className={`${big.big} ${big.cancel}`}
+              onClick={() => setSheet(null)}
+            >
+              {texts.close}
+            </button>
+          </div>
+        </>
+      );
+    }
+    if (sheet.kind === "rename") {
+      return (
+        <form
+          key={sheet.opening}
+          ref={fields}
+          action={action}
+          className={`${styles.form} ${sheetStyles.fields}`}
+        >
+          {hidden({ intent: "rename", listId, ...scope })}
+          <label htmlFor="rename">{texts.renameLabel}</label>
+          <RenameInput value={sheet.values.name} error={error} />
+          {message("rename-error")}
+          <div className={sheetStyles.actions}>
+            <button type="submit" className={`${styles.primary} ${big.big}`} disabled={pending}>
+              {texts.save}
+            </button>
+            {cancel(messages.cancel)}
+          </div>
+        </form>
+      );
+    }
+    if (sheet.kind === "delete") {
+      return (
+        <>
+          <p className={sheetStyles.text}>
+            {household ? messages.household.deleteListText : texts.deleteText}
+          </p>
+          {message()}
+          <div className={sheetStyles.actions}>
+            <form action={action} className={own.fill}>
+              {hidden({ intent: "deleteList", listId, ...scope })}
+              <button
+                type="submit"
+                className={`${styles.primary} ${big.big} ${own.destroy}`}
+                disabled={pending}
+                onClick={ignoreSecondTap}
+              >
+                {texts.deleteConfirm}
+              </button>
+            </form>
+            {/* Not the button that deletes. */}
+            {cancel(texts.no, true)}
+          </div>
+        </>
+      );
+    }
+
+    const item = sheet.item!;
+    // Not while the answer to removing it here is still on its way.
+    const removed = !pending && !items.some((other) => other.id === item.id);
+    return (
+      <>
+        {removed && error !== "itemGone" && (
+          <p role="alert" className={styles.error}>
+            {texts.errors.itemGone}
+          </p>
+        )}
+        <form
+          key={`edit-${sheet.opening}`}
+          ref={fields}
+          action={action}
+          className={`${styles.form} ${sheetStyles.fields}`}
+        >
+          {hidden({ intent: "edit", listId, ...scope, itemId: item.id })}
+          <EditFields id="item" values={sheet.values} error={error} version={sheet.version} />
+          {message("item-error")}
+          <div className={sheetStyles.actions}>
+            <button type="submit" className={`${styles.primary} ${big.big}`} disabled={pending}>
+              {texts.save}
+            </button>
+            {cancel(messages.cancel)}
+          </div>
+        </form>
+        {!removed && (
+          <form
+            key={`remove-${sheet.opening}`}
+            action={action}
+            onSubmit={() => {
+              const index = items.findIndex((other) => other.id === item.id);
+              neighbour.current = (items[index + 1] ?? items[index - 1])?.id;
+            }}
+          >
+            {hidden({ intent: "remove", listId, ...scope, itemId: item.id })}
+            <button
+              type="submit"
+              className={own.removeItem}
+              disabled={pending}
+              onClick={ignoreSecondTap}
+            >
+              <TrashIcon />
+              {texts.removeItem}
+            </button>
+          </form>
+        )}
+      </>
+    );
+  };
+
+  const titles = {
+    menu: name,
+    rename: texts.rename,
+    delete: texts.deleteQuestion,
+    item: texts.editItem,
+  };
 
   return (
     <>
-      <AddItem
-        {...form}
-        listName={name}
-        onSend={() => setSaid({ id: 0 })}
-        onAnswer={({ id, done }) => setSaid({ id, done })}
-      />
+      {/* What the buttons that open the sheet send without JavaScript. */}
+      <form id="sheets" />
+      <PageHeader
+        back="/"
+        end={
+          <button
+            {...opens("menu")}
+            className={own.options}
+            aria-label={texts.listOptions}
+            aria-haspopup="dialog"
+            onClick={press("menu")}
+          >
+            <MoreIcon />
+          </button>
+        }
+      >
+        <bdi>{name}</bdi>
+      </PageHeader>
+      <div className={sheet ? own.sheetArea : own.noSheet}>
+        <Sheet
+          open={Boolean(sheet)}
+          onClose={close}
+          opener={opener}
+          title={sheet ? titles[sheet.kind] : ""}
+          locked={pending}
+          dismiss={texts.close}
+        >
+          <div ref={content} className={own.sheetContent}>
+            {sheetContent()}
+          </div>
+        </Sheet>
+      </div>
 
-      <section className={rows.section}>
-        <h2 ref={heading} tabIndex={-1}>
-          {texts.items}
-        </h2>
-        <p role="status" className={`${rows.done} ${own.status}`}>
-          {/* A new one for every answer, so that the same words are announced again. */}
-          {said.done && <span key={said.id}>{texts.done[said.done]}</span>}
+      <p role="status" className={`${rows.done} ${own.status}`}>
+        {/* A new one for every answer, so that the same words are announced again. */}
+        {said.done && <span key={said.id}>{texts.done[said.done]}</span>}
+      </p>
+      {failure && (
+        <p key={state.id} role="alert" className={styles.error}>
+          {texts.errors[failure]}
         </p>
-        {error && (
-          <p key={state.id} ref={message} tabIndex={-1} role="alert" className={styles.error}>
-            {texts.errors[error]}
-          </p>
-        )}
-        {household?.progress}
-        {listed.length === 0 ? (
-          <p className={styles.hint}>{texts.noItems}</p>
-        ) : (
-          <ul className={rows.list}>
-            {listed.map((item, index) => (
-              <ItemRow
+      )}
+      {household?.progress}
+      {items.length === 0 ? (
+        <p className={own.empty}>{texts.noItems}</p>
+      ) : (
+        <ul
+          className={household ? `${rows.list} ${own.sharedList}` : own.card}
+          aria-label={texts.items}
+        >
+          {items.map((item) =>
+            household ? (
+              <li
                 key={item.id}
-                {...form}
-                item={item}
-                shared={
-                  household && {
-                    head: household.head,
-                    removed: !items.some((other) => other.id === item.id),
-                    onEditing: (open) => setOpen(item, index, open),
-                  }
-                }
-                onRemove={(sentForm) => {
-                  removal.current = sentForm;
-                  neighbour.current = (listed[index + 1] ?? listed[index - 1])?.id;
-                }}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
+                id={`row-${item.id}`}
+                className={`${rows.row} ${rows.tight} ${own.shared}`}
+              >
+                <div className={own.sharedHead}>{household.head(item)}</div>
+                <button
+                  {...opens(item.id)}
+                  id={`open-${item.id}`}
+                  className={own.options}
+                  aria-label={texts.itemOptions.replace("%", () => item.name)}
+                  aria-haspopup="dialog"
+                  onClick={press("item", item)}
+                >
+                  <MoreIcon />
+                </button>
+              </li>
+            ) : (
+              <li key={item.id} id={`row-${item.id}`}>
+                <button
+                  {...opens(item.id)}
+                  id={`open-${item.id}`}
+                  className={own.item}
+                  aria-haspopup="dialog"
+                  onClick={press("item", item)}
+                >
+                  <span className={own.itemTexts}>
+                    <bdi className={own.itemName}>{item.name}</bdi>
+                    {(item.amount || item.note) && (
+                      <span className={own.itemDetail}>
+                        {item.amount && <bdi>{item.amount}</bdi>}
+                        {item.amount && item.note && " · "}
+                        {item.note && <bdi>{item.note}</bdi>}
+                      </span>
+                    )}
+                  </span>
+                  <span className={own.chevron}>
+                    <ChevronIcon />
+                  </span>
+                </button>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+      {!household && items.length > 0 && <p className={own.tap}>{texts.tapToEdit}</p>}
 
       {household?.after}
 
-      <ListSettings {...form} name={name} />
+      <div className={bar.bar} data-bottom-bar="">
+        <AddItem
+          {...form}
+          listName={name}
+          state={state}
+          tinted={!household}
+          onSend={() => {
+            setSaid({ id: 0 });
+            expected.current += 1;
+          }}
+          onAnswer={({ id, done, error }) => {
+            setSaid({ id, done });
+            if (error) expected.current -= 1;
+          }}
+        />
+        {!household && items.length > 0 && (
+          <Link href={`/lists/${listId}/send`} className={`${styles.primary} ${big.big}`}>
+            <SendIcon />
+            {texts.send}
+          </Link>
+        )}
+      </div>
     </>
   );
 }

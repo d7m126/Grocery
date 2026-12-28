@@ -1,14 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, type FormEvent } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 
-import rows from "@/app/contacts/page.module.css";
+import card from "@/app/profile/page.module.css";
 import styles from "@/app/sign-in/sign-in-form.module.css";
+import bar from "@/components/bottom-bar.module.css";
 import big from "@/components/buttons.module.css";
+import { EmptyState } from "@/components/empty-state";
+import { ContactsIcon, PlusIcon, SendIcon } from "@/components/icons";
 import { usePendingAdds } from "@/components/pending-adds";
-import { useMessages } from "@/i18n/client";
+import { useLocale, useMessages } from "@/i18n/client";
 import { mayFocus } from "@/lib/focus";
+import { formatCount } from "@/lists/format";
 import { asUuid } from "@/lists/item";
 import { sendAction } from "@/sending/actions";
 import { caught } from "@/sending/caught";
@@ -32,6 +43,8 @@ const send = caught<SendState>(sendAction, (formData, error) => ({
   error,
 }));
 
+const never = () => () => {};
+
 export function SendForm({
   listId,
   newKey,
@@ -41,7 +54,8 @@ export function SendForm({
   newKey: string;
   contacts: { id: string; name: string; phone: string }[];
 }>) {
-  const { sending: texts, contacts: contactTexts } = useMessages();
+  const locale = useLocale();
+  const { sending: texts, contacts: contactTexts, lists } = useMessages();
   const [state, action, pending] = useActionState(send, {
     id: 0,
     to: [],
@@ -51,10 +65,28 @@ export function SendForm({
   const form = useRef<HTMLFormElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const key = useRef<string>(undefined);
+  // Who is ticked, for the button. Without JavaScript it names nobody.
+  const hydrated = useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+  const [ticked, setTicked] = useState<string[]>([]);
+  const readTicked = () =>
+    setTicked(
+      Array.from(
+        form.current?.querySelectorAll<HTMLInputElement>('input[name="to"]:checked') ?? [],
+        (box) => box.value,
+      ),
+    );
 
   useEffect(() => {
     if (state.id && mayFocus(form.current)) message.current?.focus();
   }, [state]);
+
+  // From the boxes themselves: one may have been ticked before this loaded, and
+  // the choices change when a contact is gone.
+  useEffect(readTicked, [state, contacts]);
 
   // Made on sending, not on showing the page: Back can show the page as it was,
   // and sending from it again is meant.
@@ -81,18 +113,45 @@ export function SendForm({
   if (contacts.length === 0) {
     return (
       <>
-        <p>{texts.noContacts}</p>
-        <Link href="/contacts" className={`${styles.secondary} ${big.big}`}>
-          {contactTexts.title}
-        </Link>
         {error}
+        <EmptyState
+          icon={<ContactsIcon />}
+          title={texts.noContactsTitle}
+          text={texts.noContacts}
+        >
+          <Link href="/contacts" className={`${styles.primary} ${big.big}`}>
+            <PlusIcon />
+            {contactTexts.add}
+          </Link>
+        </EmptyState>
       </>
     );
   }
 
+  const one = ticked.length === 1 && contacts.find((person) => person.id === ticked[0]);
+  const [before, after] = texts.sendTo.split("%");
+  const label = !hydrated || !ticked.length ? (
+    lists.send
+  ) : one ? (
+    <span>
+      {before}
+      <bdi>{one.name}</bdi>
+      {after}
+    </span>
+  ) : (
+    formatCount(locale, ticked.length, texts.sendToMany)
+  );
+
   return (
     // A new form per answer: React empties a form after its action.
-    <form key={state.id} ref={form} action={action} onSubmit={submit} className={styles.form}>
+    <form
+      key={state.id}
+      ref={form}
+      action={action}
+      onSubmit={submit}
+      onChange={readTicked}
+      className={own.form}
+    >
       <input type="hidden" name="listId" value={listId} />
       <input type="hidden" name="key" defaultValue={newKey} />
       <fieldset
@@ -101,26 +160,46 @@ export function SendForm({
       >
         <legend>{texts.choose}</legend>
         {contacts.map(({ id, name, phone }) => (
-          <label key={id} className={`${rows.row} ${own.choice}`}>
-            <input type="checkbox" name="to" value={id} defaultChecked={state.to.includes(id)} />
+          <label key={id} className={own.choice}>
+            <span className={card.circle} aria-hidden="true">
+              {Array.from(name)[0]?.toUpperCase()}
+            </span>
             <span className={own.person}>
-              <bdi className={rows.name}>{name}</bdi>
-              <bdi dir="ltr" className={styles.hint}>
+              <bdi className={card.name}>{name}</bdi>
+              <bdi dir="ltr" className={own.phone}>
                 {phone}
               </bdi>
             </span>
+            <input
+              type="checkbox"
+              name="to"
+              value={id}
+              // The only contact is ticked from the start.
+              defaultChecked={state.id ? state.to.includes(id) : contacts.length === 1}
+            />
           </label>
         ))}
       </fieldset>
+      <Link href="/contacts" className={own.add}>
+        <PlusIcon />
+        {texts.addPerson}
+      </Link>
       {error}
-      {saving && (
-        <p role="status" className={styles.hint}>
-          {texts.saving}
-        </p>
-      )}
-      <button type="submit" className={styles.primary} disabled={pending || saving}>
-        {texts.send}
-      </button>
+      <div className={bar.bar} data-bottom-bar="">
+        {saving && (
+          <p role="status" className={styles.hint}>
+            {texts.saving}
+          </p>
+        )}
+        <button
+          type="submit"
+          className={`${styles.primary} ${big.big} ${own.send}`}
+          disabled={pending || saving}
+        >
+          <SendIcon />
+          {label}
+        </button>
+      </div>
     </form>
   );
 }

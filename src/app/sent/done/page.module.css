@@ -1,0 +1,41 @@
+/* What happened, in the middle of the room there is. */
+.done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-3);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 92px;
+  block-size: 92px;
+  border-radius: 50%;
+  background: var(--color-tint);
+  color: var(--color-primary);
+}
+
+.circle svg {
+  inline-size: 44px;
+  block-size: 44px;
+  stroke-width: 1.7;
+}
+
+.done h2 {
+  margin: 0;
+  font-size: 1.3125rem;
+}
+
+.done p {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.done a {
+  align-self: stretch;
+}

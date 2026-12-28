@@ -73,9 +73,13 @@ async function press(me: TestUser, intent: string, id: string, open?: string) {
 const redirectTo = (path: string) => ({ digest: expect.stringContaining(`;${path};`) });
 
 describe("the send form", () => {
-  it("goes to the Lists page, with a note, on success", async () => {
+  it("goes to the Sent page, naming who got it, on success", async () => {
     const { me, others, listId } = await sending(2);
-    await expect(submit(me, listId, others.map((u) => u.id))).rejects.toMatchObject(redirectTo("/?note=sent"));
+    // The ids in lower case, however they were posted.
+    const path = `/sent/done?to=${others[0].id}&to=${others[1].id}`;
+    await expect(
+      submit(me, listId, [others[0].id.toUpperCase(), others[1].id]),
+    ).rejects.toMatchObject(redirectTo(path));
     expect(revalidated).toEqual(["/"]);
     expect(await sentBy(me.id)).toBe(2);
   });

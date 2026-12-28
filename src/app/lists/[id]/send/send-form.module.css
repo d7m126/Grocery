@@ -1,43 +1,88 @@
+/* The form fills the page, so that its bar is at the bottom. */
+.form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-block-start: 0.625rem;
+}
+
 .choices {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0.625rem;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
+/* The title of the page asks the question; this is for screen readers. */
 .choices legend {
-  margin-block-end: var(--space-2);
-  padding: 0;
-  font-weight: 600;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The whole card ticks the box. */
 .choice {
-  flex-direction: row;
+  display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-block-size: var(--touch-size);
+  min-block-size: 4.25rem;
+  padding: var(--space-3) 0.875rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
   cursor: pointer;
+}
+
+.choice:has(input:checked) {
+  border-color: var(--color-primary);
+  /* A second line without moving anything. */
+  box-shadow: 0 0 0 1px var(--color-primary);
 }
 
 .choice input {
   flex: none;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
   margin: 0;
   accent-color: var(--color-primary);
 }
 
 .person {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
+.phone {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.add {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.625rem;
+  min-block-size: 3rem;
+  margin-block-end: var(--space-3);
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .message {
+  overflow-wrap: anywhere;
+}
+
+.send {
   overflow-wrap: anywhere;
 }

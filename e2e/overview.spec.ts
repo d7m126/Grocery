@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
 import { formatCount, formatNumber } from "../src/lists/format";
-import { lowContrastTexts, query, setLocale, signIn, type Locale } from "./helpers";
+import { lowContrastTexts, query, setLocale, signIn, type Locale, deleteList } from "./helpers";
 
 // Long names without spaces are the worst case for a narrow screen.
 const data = {
@@ -383,8 +383,7 @@ for (const locale of ["en", "ar"] as const) {
       await me.page.goto(`/household/lists/${id}`);
       await loaded(me.page);
       await expect(main(me.page).getByRole("link", { name: m.back, exact: true })).toHaveAttribute("href", "/");
-      await main(me.page).locator("summary").getByText(m.lists.delete, { exact: true }).click();
-      await button(main(me.page), m.lists.deleteConfirm).click();
+      await deleteList(me.page, locale);
       await expect(me.page).toHaveURL(`${baseURL}/`);
       await expect(headings(me.page)).toHaveText([m.lists.emptyTitle]);
       await me.context.close();

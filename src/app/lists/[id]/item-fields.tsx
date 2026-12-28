@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import own from "@/app/lists/lists.module.css";
 import styles from "@/app/sign-in/sign-in-form.module.css";
 import { useMessages } from "@/i18n/client";
 import {
@@ -80,50 +81,58 @@ export function DetailFields({
 
   return (
     <>
-      <label htmlFor={`${id}-quantity`}>{texts.quantity}</label>
-      <input
-        id={`${id}-quantity`}
-        name="quantity"
-        type="text"
-        inputMode="decimal"
-        dir="ltr"
-        autoComplete="off"
-        maxLength={20}
-        className={styles.field}
-        defaultValue={values.quantity}
-        readOnly={readOnly}
-        {...invalid("quantity", error, `${id}-error`)}
-      />
-      <label htmlFor={`${id}-unit`}>{texts.unit}</label>
-      {/* A new key: resetting a form does not follow a select's new default. */}
-      <select
-        key={`${version}-${values.unit}`}
-        ref={select}
-        id={`${id}-unit`}
-        name="unit"
-        className={styles.field}
-        defaultValue={values.unit}
-      >
-        <option value="">{texts.noUnit}</option>
-        {UNITS.map((unit) => (
-          <option key={unit} value={unit}>
-            {texts.units[unit].name}
-          </option>
-        ))}
-      </select>
-      <label htmlFor={`${id}-note`}>{texts.note}</label>
-      <input
-        id={`${id}-note`}
-        name="note"
-        type="text"
-        dir="auto"
-        autoComplete="off"
-        maxLength={MAX_NOTE_LENGTH * CODE_POINTS_PER_CHARACTER}
-        className={styles.field}
-        defaultValue={values.note}
-        readOnly={readOnly}
-        {...invalid("note", error, `${id}-error`)}
-      />
+      <div className={own.pair}>
+        <div className={own.group}>
+          <label htmlFor={`${id}-quantity`}>{texts.quantity}</label>
+          <input
+            id={`${id}-quantity`}
+            name="quantity"
+            type="text"
+            inputMode="decimal"
+            dir="ltr"
+            autoComplete="off"
+            maxLength={20}
+            className={styles.field}
+            defaultValue={values.quantity}
+            readOnly={readOnly}
+            {...invalid("quantity", error, `${id}-error`)}
+          />
+        </div>
+        <div className={own.group}>
+          <label htmlFor={`${id}-unit`}>{texts.unit}</label>
+          {/* A new key: resetting a form does not follow a select's new default. */}
+          <select
+            key={`${version}-${values.unit}`}
+            ref={select}
+            id={`${id}-unit`}
+            name="unit"
+            className={styles.field}
+            defaultValue={values.unit}
+          >
+            <option value="">{texts.noUnit}</option>
+            {UNITS.map((unit) => (
+              <option key={unit} value={unit}>
+                {texts.units[unit].name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className={own.group}>
+        <label htmlFor={`${id}-note`}>{texts.note}</label>
+        <input
+          id={`${id}-note`}
+          name="note"
+          type="text"
+          dir="auto"
+          autoComplete="off"
+          maxLength={MAX_NOTE_LENGTH * CODE_POINTS_PER_CHARACTER}
+          className={styles.field}
+          defaultValue={values.note}
+          readOnly={readOnly}
+          {...invalid("note", error, `${id}-error`)}
+        />
+      </div>
     </>
   );
 }

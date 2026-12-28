@@ -64,6 +64,41 @@
   padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
 }
 
+/* A page with its own bar at the bottom, which takes the place of the tabs. The
+   column lets the bar reach the bottom of a short page. */
+.main:has([data-bottom-bar]) {
+  display: flex;
+  flex-direction: column;
+  padding-block-end: 0;
+}
+
+.main:has([data-bottom-bar]) ~ nav {
+  display: none;
+}
+
+/* What is focused or scrolled to stays clear of the bar. */
+.main:has([data-bottom-bar]) :is(li, a, button, input, select, [tabindex]) {
+  scroll-margin-block-end: 11rem;
+}
+
+.main:has([data-bottom-bar]) [data-bottom-bar] * {
+  scroll-margin-block-end: 0;
+}
+
+/* A sheet is over the bar, but without JavaScript it is part of the page. */
+@media (scripting: enabled) {
+  .main:has([data-bottom-bar]) dialog * {
+    scroll-margin-block-end: 0;
+  }
+}
+
+/* As in bottom-bar.module.css: there the bar is not stuck to the screen. */
+@media (max-width: 18em), (max-height: 26em) {
+  .main:has([data-bottom-bar]) * {
+    scroll-margin-block-end: 0 !important;
+  }
+}
+
 .main h1 {
   margin-block: 0 var(--space-4);
   font-size: 1.5rem;

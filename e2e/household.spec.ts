@@ -3,7 +3,21 @@ import { randomUUID } from "node:crypto";
 
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
-import { createList, lowContrastTexts, query, setLocale, signIn, type Locale } from "./helpers";
+import {
+  createList,
+  editItem,
+  isClippedAway,
+  lowContrastTexts,
+  openListOptions,
+  query,
+  removeItem,
+  renameList,
+  sheet,
+  tapScrolled,
+  setLocale,
+  signIn,
+  type Locale,
+} from "./helpers";
 
 // Long names without spaces are the worst case for a narrow screen.
 const data = {
@@ -71,6 +85,9 @@ const summary = (scope: Page | Locator, name: string) => scope.locator("summary"
 const status = (page: Page) => main(page).getByRole("status");
 const alert = (page: Page) => main(page).getByRole("alert");
 const row = (page: Page, name: string) => main(page).getByRole("listitem").filter({ hasText: name });
+const options = (page: Page, name: string, locale: Locale = "en") =>
+  button(main(page), data[locale].m.lists.itemOptions.replace("%", name));
+const field = (page: Page, name: string) => sheet(page).getByLabel(name, { exact: true });
 const tick = (page: Page, name: string) => row(page, name).locator("button[aria-pressed]").first();
 
 /** Until the page's scripts run, buttons send whole forms. */
@@ -83,7 +100,7 @@ async function expectLayout(page: Page, locale: Locale) {
   const visible = await page.locator("body").innerText();
   expect(visible.replace(data[locale].other, "")).not.toMatch(data[locale].foreign);
   for (const control of await page.locator("main :is(button, summary, a, select, label:has(input[type=radio]), input:not([type=hidden]):not([type=radio]))").all()) {
-    if (!(await control.isVisible())) continue;
+    if (!(await control.isVisible()) || (await isClippedAway(control))) continue;
     const box = (await control.boundingBox())!;
     const what = await control.evaluate((node) => node.outerHTML.slice(0, 120));
     expect.soft(box.height, what).toBeGreaterThanOrEqual(44);
@@ -213,16 +230,13 @@ for (const locale of ["en", "ar"] as const) {
   });
 }
 
-test("an open list follows the others without disturbing what is typed, open or asked", async ({ browser, baseURL }) => {
+test("an open list follows the others without disturbing what is typed or asked", async ({ browser, baseURL }) => {
   const { a, b, list, path, close } = await setup(browser, baseURL!);
   await addRow(list, "edited");
   const bought = await addRow(list, "seen bought", "bought");
   await addRow(list, "later bought");
   await b.page.goto(path);
   await loaded(b.page);
-  await summary(row(b.page, "edited"), en.lists.edit).click();
-  const edit = row(b.page, "edited").locator('input[name="name"][type="text"]');
-  await edit.fill("my change");
   await summary(b.page, t.clear).click();
   await b.page.locator("#add-name").fill("half typed");
   await b.page.locator("#add-name").focus();
@@ -237,8 +251,6 @@ test("an open list follows the others without disturbing what is typed, open or 
   await expect(tick(b.page, "later bought")).toHaveAttribute("aria-pressed", "true", SOON);
   await expect(b.page.locator("#add-name")).toHaveValue("half typed");
   await expect(b.page.locator("#add-name")).toBeFocused();
-  await expect(edit).toBeVisible();
-  await expect(edit).toHaveValue("my change");
   // Still asking about the one item that was bought when it was opened.
   await expect(button(b.page, t.clearConfirm)).toBeVisible();
   await button(b.page, t.clearConfirm).click();
@@ -248,21 +260,176 @@ test("an open list follows the others without disturbing what is typed, open or 
   await close();
 });
 
+test("changes by others leave an open item sheet and rename sheet alone", async ({ browser, baseURL }) => {
+  const { a, b, list, path, close } = await setup(browser, baseURL!);
+  await addRow(list, "edited");
+  await b.page.goto(path);
+  await loaded(b.page);
+  await options(b.page, "edited").click();
+  const name = field(b.page, en.lists.itemName);
+  await name.fill("my change");
+  await field(b.page, en.lists.note).fill("my note");
+  await name.focus();
+
+  await a.page.goto(path);
+  await loaded(a.page);
+  // The same item, another one, and the list's name.
+  await editItem(a.page, "en", options(a.page, "edited"), { name: "their change", note: "their note" });
+  await a.page.locator("#add-name").fill("from the owner");
+  await button(a.page, en.lists.add).click();
+  await renameList(a.page, "en", "Their name");
+
+  await expect(main(b.page).locator("h1")).toHaveText("Their name", SOON);
+  await expect(row(b.page, "from the owner")).toHaveCount(1, SOON);
+  await expect(sheet(b.page)).toBeVisible();
+  await expect(name).toHaveValue("my change");
+  await expect(name).toBeFocused();
+  await expect(field(b.page, en.lists.note)).toHaveValue("my note");
+  await expect(alert(b.page)).toHaveCount(0);
+  await b.page.keyboard.press("Escape");
+  await expect(sheet(b.page)).toHaveCount(0);
+  await expect(options(b.page, "their change")).toBeFocused();
+
+  await openListOptions(b.page, "en");
+  await button(sheet(b.page), en.lists.rename).click();
+  const renameField = field(b.page, en.lists.renameLabel);
+  await expect(renameField).toHaveValue("Their name");
+  await renameField.fill("My name");
+  await renameList(a.page, "en", "Again theirs");
+  await expect(main(b.page).locator("h1")).toHaveText("Again theirs", SOON);
+  await expect(renameField).toHaveValue("My name");
+  await expect(renameField).toBeFocused();
+  await button(sheet(b.page), en.lists.save).click();
+  await expect(sheet(b.page)).toHaveCount(0);
+  await expect(main(b.page).locator("h1")).toHaveText("My name");
+  await close();
+});
+
 test("editing an item that someone removed says so and keeps what was typed", async ({ browser, baseURL }) => {
   const { b, list, path, close } = await setup(browser, baseURL!);
   const id = await addRow(list, "doomed");
   await b.page.goto(path);
   await loaded(b.page);
-  await summary(row(b.page, "doomed"), en.lists.edit).click();
-  const edit = row(b.page, "doomed").locator('input[name="name"][type="text"]');
+  await options(b.page, "doomed").click();
+  const edit = field(b.page, en.lists.itemName);
   await edit.fill("my change");
   await query('DELETE FROM "ListItem" WHERE id = $1', [id]);
   await expect(alert(b.page).filter({ hasText: en.lists.errors.itemGone })).toBeVisible(SOON);
+  await expect(sheet(b.page)).toBeVisible();
   await expect(edit).toHaveValue("my change");
-  await button(row(b.page, "doomed"), en.lists.save).click();
+  // Nothing left to remove.
+  await expect(button(sheet(b.page), en.lists.removeItem)).toHaveCount(0);
+  await button(sheet(b.page), en.lists.save).click();
   await expect(alert(b.page).filter({ hasText: en.lists.errors.itemGone })).toBeVisible();
+  await expect(edit).toHaveValue("my change");
   expect(await itemNames(list)).toEqual([]);
+  await b.page.keyboard.press("Escape");
+  await expect(sheet(b.page)).toHaveCount(0);
+  await expect(main(b.page).locator("h1")).toBeFocused();
   await close();
+});
+
+for (const locale of ["en", "ar"] as const) {
+  const d = data[locale];
+  const l = d.m.lists;
+
+  test(`each item's three dots open its sheet, and the list's hold Send, in ${locale}`, async ({ browser, baseURL }) => {
+    const { a, list, path, close } = await setup(browser, baseURL!, locale);
+    await a.page.goto(path);
+    await loaded(a.page);
+    // Nothing to send yet.
+    await openListOptions(a.page, locale);
+    await expect(sheet(a.page).getByRole("link", { name: l.send, exact: true })).toHaveCount(0);
+    await a.page.keyboard.press("Escape");
+
+    const one = locale === "ar" ? "بيض" : "one";
+    for (const name of [d.item, one]) await addRow(list, name);
+    await a.page.reload();
+    await loaded(a.page);
+    await expect(main(a.page).getByRole("link", { name: l.send, exact: true })).toHaveCount(0);
+    await expect(a.page.getByRole("navigation")).toBeHidden();
+    await expectLayout(a.page, locale);
+    for (const name of [d.item, one]) await expect(options(a.page, name, locale)).toHaveAttribute("aria-haspopup", "dialog");
+
+    await options(a.page, d.item, locale).click();
+    await expect(a.page.getByRole("dialog", { name: l.editItem, exact: true })).toBeVisible();
+    await expect(field(a.page, l.itemName)).toHaveValue(d.item);
+    await expectLayout(a.page, locale);
+    await a.page.keyboard.press("Escape");
+    await expect(options(a.page, d.item, locale)).toBeFocused();
+
+    await removeItem(a.page, locale, options(a.page, d.item, locale));
+    await expect(row(a.page, d.item)).toHaveCount(0);
+    await expect(status(a.page).filter({ hasText: l.done.removed })).toBeVisible();
+    await expect(options(a.page, one, locale)).toBeFocused();
+
+    await openListOptions(a.page, locale);
+    await expect(a.page.getByRole("dialog", { name: d.list, exact: true })).toBeVisible();
+    await expectLayout(a.page, locale);
+    await button(sheet(a.page), l.delete).click();
+    await expect(sheet(a.page)).toContainText(d.m.household.deleteListText);
+    await expectLayout(a.page, locale);
+    await button(sheet(a.page), l.no).click();
+    await openListOptions(a.page, locale);
+    await sheet(a.page).getByRole("link", { name: l.send, exact: true }).click();
+    await expect(a.page).toHaveURL(`${baseURL}/lists/${list}/send`);
+    await expect(main(a.page).getByRole("link", { name: d.m.back, exact: true })).toHaveAttribute("href", path);
+    await close();
+  });
+
+  test(`edit, remove, rename, send and delete work without JavaScript, in ${locale}`, async ({ browser, baseURL }) => {
+    const { a, b, list, path, close } = await setup(browser, baseURL!, locale, false);
+    for (const name of ["one", "two"]) await addRow(list, name);
+    await a.page.goto(path);
+    await options(a.page, "one", locale).click();
+    await field(a.page, l.itemName).fill("first");
+    await tapScrolled(button(sheet(a.page), l.save));
+    await expect(row(a.page, "first")).toHaveCount(1);
+    await expect(sheet(a.page)).toHaveCount(0);
+    await options(a.page, "two", locale).click();
+    await tapScrolled(button(sheet(a.page), l.removeItem));
+    await expect(row(a.page, "two")).toHaveCount(0);
+    expect(await itemNames(list)).toEqual(["first"]);
+
+    await button(main(a.page), l.listOptions).click();
+    await tapScrolled(button(sheet(a.page), l.rename));
+    await field(a.page, l.renameLabel).fill(d.list.slice(1));
+    await tapScrolled(button(sheet(a.page), l.save));
+    await expect(main(a.page).locator("h1")).toHaveText(d.list.slice(1));
+
+    await button(main(a.page), l.listOptions).click();
+    await tapScrolled(sheet(a.page).getByRole("link", { name: l.send, exact: true }));
+    // The only contact is ticked.
+    await main(a.page).locator('[data-bottom-bar] button[type="submit"]').click();
+    await expect(a.page).toHaveURL(`${baseURL}/sent/done?to=${b.userId}`);
+
+    await a.page.goto(path);
+    await button(main(a.page), l.listOptions).click();
+    await tapScrolled(button(sheet(a.page), l.delete));
+    await tapScrolled(button(sheet(a.page), l.deleteConfirm));
+    await expect(a.page).toHaveURL(`${baseURL}/`);
+    expect(await query('SELECT 1 FROM "GroceryList" WHERE id = $1', [list])).toEqual([]);
+    await close();
+  });
+}
+
+test("a forged ?sheet= on another household's list shows nothing of it", async ({ browser, baseURL }) => {
+  const mine = await setup(browser, baseURL!);
+  const theirs = await setup(browser, baseURL!);
+  await addRow(mine.list, "Own item");
+  const other = await addRow(theirs.list, "Their secret");
+  for (const asked of [other, theirs.list, "nonsense", ""]) {
+    await mine.a.page.goto(`${mine.path}?sheet=${asked}`);
+    await expect(main(mine.a.page).locator("h1")).toBeVisible();
+    await expect(sheet(mine.a.page), asked).toHaveCount(0);
+    expect(await mine.a.page.content(), asked).not.toContain("Their secret");
+    for (const target of [theirs.path, `/lists/${theirs.list}`]) {
+      const html = await (await mine.a.context.request.get(`${target}?sheet=${asked === "" ? "menu" : asked}`)).text();
+      expect(html, `${target} ${asked}`).not.toContain("Their secret");
+    }
+  }
+  await mine.close();
+  await theirs.close();
 });
 
 test("a removed member loses an open list at once, and a later add or mark is not saved", async ({ browser, baseURL }) => {

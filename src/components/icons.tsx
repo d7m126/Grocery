@@ -50,3 +50,23 @@ export const CrossIcon = path("M6 6l12 12M18 6L6 18");
 /** These two point the way of the English text; mirrored for Arabic. */
 export const BackIcon = path("M19 12H5M11 6l-6 6 6 6");
 export const ChevronIcon = path("M9 6l6 6-6 6");
+export const SendIcon = path("M21 3L10 14M21 3l-7 18-4-7-7-4z");
+export const PencilIcon = path("M4 20l1-4L16 5l3 3L8 19z");
+export const TrashIcon = path("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13");
+
+export function MoreIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="12" cy="5" r="2" />
+      <circle cx="12" cy="12" r="2" />
+      <circle cx="12" cy="19" r="2" />
+    </svg>
+  );
+}

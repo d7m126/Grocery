@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page, type Route } from "@playwright/t
 import { randomUUID } from "node:crypto";
 
 import { en } from "../src/i18n/messages/en";
-import { createSession, query, setLocale, signIn } from "./helpers";
+import { createSession, query, setLocale, signIn, toTabs } from "./helpers";
 
 // Larger text, as set in the browser's settings; 32px is 200%.
 const largeText = async (page: Page, standard = 32) => {
@@ -41,6 +41,12 @@ for (const locale of ["en", "ar"] as const) {
         await page.goto(path);
         expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
         expect(await overflow(page), path).toBeLessThanOrEqual(0);
+        // A list page has a bar of its own instead of the tabs.
+        if (path === paths[2]) {
+          await expect(page.getByRole("navigation")).toBeHidden();
+          await expect(page.locator("#add-name")).toBeVisible();
+          continue;
+        }
         const links = page.getByRole("navigation").getByRole("link");
         await expect(links).toHaveCount(3);
         for (const link of await links.all()) {
@@ -106,17 +112,22 @@ async function hiddenWhenFocused(page: Page) {
       await page.keyboard.press(key);
       const found = await page.evaluate(() => {
         const element = document.activeElement;
-        const nav = document.querySelector("nav:has(a[href='/profile'])")!;
+        const tabs = document.querySelector("nav:has(a[href='/profile'])")!;
+        // A list page has its own bar instead, which may or may not stick.
+        const own = document.querySelector("main [data-bottom-bar]");
+        const nav = own ?? tabs;
         if (!element || element === document.body || nav.contains(element)) return null;
         const box = element.getBoundingClientRect();
-        const bottom = Math.min(nav.getBoundingClientRect().top, window.innerHeight);
+        const bottom = own && getComputedStyle(own).position !== "sticky"
+          ? window.innerHeight
+          : Math.min(nav.getBoundingClientRect().top, window.innerHeight);
         // Nor behind the page's header, where that stays at the top.
         const header = document.querySelector("main header");
         const top = header && !header.contains(element) && getComputedStyle(header).position === "sticky"
           ? header.getBoundingClientRect().bottom : 0;
         // Nor behind the raised button, which stands over the bar.
-        const raised = nav.querySelector("a[href='/lists/new'] > span")!.getBoundingClientRect();
-        const covered = box.bottom > raised.top + 1 && box.left < raised.right && box.right > raised.left;
+        const raised = tabs.querySelector("a[href='/lists/new'] > span")!.getBoundingClientRect();
+        const covered = !own && box.bottom > raised.top + 1 && box.left < raised.right && box.right > raised.left;
         const ok = box.top >= top - 1 && box.bottom <= bottom + 1 && !covered;
         const name = element.getAttribute("aria-label") || element.textContent || element.id;
         return { ok, what: `${element.tagName} ${name} (${Math.round(box.top)}-${Math.round(box.bottom)}, tabs at ${Math.round(bottom)})` };
@@ -149,6 +160,7 @@ for (const [percent, size] of [[125, 20], [150, 24], [200, 32]] as const) {
         await page.locator("#add-name").fill("Eggs");
         await page.locator("#add-name").press("Enter");
         await expect.poll(() => held.length).toBe(1);
+        await toTabs(page);
         await page.locator('nav a[href="/profile"]').click();
         await page.locator('main a[href="/inbox"]').click();
         await expect(page).toHaveURL(`${baseURL}/inbox`);
@@ -157,6 +169,8 @@ for (const [percent, size] of [[125, 20], [150, 24], [200, 32]] as const) {
       }
       // By the tabs and links, since loading a page would drop the notice.
       for (const hrefs of [["/profile", "/inbox"], ["/profile"], ["/profile", "/contacts"], ["/profile", "/household"], ["/lists/new"], ["/"], ["/", list]]) {
+        // From a list page the tabs are reached by its arrow.
+        await toTabs(page);
         for (const href of hrefs) {
           await page.locator(`a[href="${href}"]`).first().click();
           await expect(page).toHaveURL(`${baseURL}${href}`);

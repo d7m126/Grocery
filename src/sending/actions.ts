@@ -50,7 +50,8 @@ export async function sendAction(_previous: SendState, formData: FormData): Prom
 
   revalidatePath("/");
   // Outside the try: redirect works by throwing.
-  redirect("/?note=sent");
+  const recipients = new URLSearchParams(to.map((id) => ["to", id.toLowerCase()]));
+  redirect(`/sent/done?${recipients}`);
 }
 
 const buttons = {

@@ -2,7 +2,6 @@
 
 // A list of the household: the list page of one's own lists, with the marking of
 // a received one, kept current for everyone.
-import Link from "next/link";
 import {
   useActionState,
   useEffect,
@@ -13,7 +12,6 @@ import {
 } from "react";
 
 import rows from "@/app/contacts/page.module.css";
-import own from "@/app/lists/lists.module.css";
 import { ListView, type Row } from "@/app/lists/[id]/list-view";
 import styles from "@/app/sign-in/sign-in-form.module.css";
 import { usePoll, useSafeRefresh } from "@/components/live";
@@ -47,6 +45,7 @@ export function HouseholdList({
   version,
   stamp,
   items,
+  sheet,
 }: Readonly<{
   listId: string;
   householdId: string;
@@ -55,6 +54,8 @@ export function HouseholdList({
   version: number;
   stamp: string;
   items: Item[];
+  /** The sheet asked for in the address. */
+  sheet?: string;
 }>) {
   const locale = useLocale();
   const messages = useMessages();
@@ -125,16 +126,12 @@ export function HouseholdList({
     if (state.id && mayFocus(area.current)) message.current?.focus();
   }, [state]);
 
-  const header = (
-    <PageHeader back="/">
-      <bdi>{name}</bdi>
-    </PageHeader>
-  );
-
   if (gone) {
     return (
       <>
-        {header}
+        <PageHeader back="/">
+          <bdi>{name}</bdi>
+        </PageHeader>
         <p role="alert" className={styles.error}>
           {messages.lists.errors.listGone}
         </p>
@@ -228,20 +225,13 @@ export function HouseholdList({
   );
 
   return (
-    <>
-      {header}
-      {items.length > 0 && (
-        <Link href={`/lists/${listId}/send`} className={`${styles.secondary} ${own.send}`}>
-          {messages.lists.send}
-        </Link>
-      )}
-      <ListView
-        listId={listId}
-        name={name}
-        newKey={newKey}
-        items={items}
-        household={{ id: householdId, head, progress, after }}
-      />
-    </>
+    <ListView
+      listId={listId}
+      name={name}
+      newKey={newKey}
+      items={items}
+      asked={sheet}
+      household={{ id: householdId, head, progress, after }}
+    />
   );
 }

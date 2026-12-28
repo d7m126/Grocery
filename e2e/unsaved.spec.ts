@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
-import { createSession, openFromProfile, query, setLocale, signIn, signInOnPage, switchLanguage } from "./helpers";
+import { createSession, openFromProfile, query, setLocale, signIn, signInOnPage, switchLanguage, toTabs } from "./helpers";
 
 // What is not saved yet: kept for its owner only, and asked about on signing out.
 
@@ -123,6 +123,9 @@ test("two equal items added on purpose are both kept, also after going back", as
   // To Profile, then to the list.
   await page.goBack();
   await expect(page).toHaveURL(`${baseURL}/profile`);
+  // The list was left by its arrow, as it has no tabs.
+  await page.goBack();
+  await expect(page).toHaveURL(`${baseURL}/`);
   await page.goBack();
   await expect(page).toHaveURL(`${baseURL}/lists/${listId}`);
   await add(page, "Milk");
@@ -136,6 +139,7 @@ test("signing out does not wait behind an add on a stalled connection", async ({
   const actions = await holdActions(page);
   await add(page, "Stuck");
   await actions.next();
+  await toTabs(page);
   await tab(page, "/profile").click();
   await button(page, en.profile.signOut).click();
   await expect(main(page).getByRole("alert")).toContainText(en.profile.unsaved);
@@ -311,6 +315,8 @@ const markNotice = (page: Page) => page.getByRole("region", { name: en.shopping.
 test("a failed mark survives expiry and signing in again", async ({ browser, baseURL }) => {
   const { context, page, userId, phone, mark, tick } = await household(browser, baseURL!);
   await failMark(page, tick);
+  // Back to the tabs while still signed in.
+  await toTabs(page);
   await endSessions(userId);
   await tab(page, "/profile").click();
   await expect(signedOutNotice(page)).toBeVisible();
@@ -386,6 +392,8 @@ async function leftUnsaved(browser: Browser, baseURL: string, name: string) {
   await page.locator(`a[href="/household/lists/${shared}"]`).click();
   await failMark(page, page.locator("button[aria-pressed]").first());
   const steps = pages[name]({ second, shared });
+  // The list's page has no tabs: by its arrow first.
+  if (steps.length && steps[0] !== "/") await toTabs(page);
   for (const href of steps) {
     await page.locator(`a[href="${href}"]`).first().click();
     await expect(page).toHaveURL(`${baseURL}${href}`);

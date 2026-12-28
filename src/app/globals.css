@@ -7,6 +7,7 @@
   --color-primary: #126b41;
   --color-error: #a32116;
   --color-tint: #e6f1eb;
+  --color-divider: #e3e9e5;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -36,6 +37,12 @@ html {
   html {
     scroll-padding-block: var(--space-2) calc(8.5rem + env(safe-area-inset-bottom));
   }
+}
+
+/* A page with a bar at the bottom: the content keeps clear of it itself (see
+   layout.module.css), and focusing what is in the bar must not scroll. */
+html:has([data-bottom-bar]) {
+  scroll-padding-block-end: 0;
 }
 
 body {

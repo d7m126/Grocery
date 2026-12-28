@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page, type Route } from "@playwright/t
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { en } from "../src/i18n/messages/en";
-import { createSession, openFromProfile, query, setLocale, signIn, signInOnPage, tokenHash } from "./helpers";
+import { createSession, openFromProfile, query, setLocale, signIn, signInOnPage, tokenHash, toTabs } from "./helpers";
 
 // One phone, A then B: what A's open tab shows once B is signed in.
 
@@ -23,7 +23,11 @@ const warnsOnLeave = (page: Page) =>
 async function go(page: Page, baseURL: string, href: string) {
   // /contacts, /household and /inbox are reached through Profile.
   if (href === "/contacts" || href === "/household" || href === "/inbox") await openFromProfile(page, href);
-  else await page.locator(`a[href="${href}"]`).first().click();
+  else {
+    // A list page has no tabs.
+    if (href === "/profile") await toTabs(page);
+    await page.locator(`a[href="${href}"]`).first().click();
+  }
   await expect(page).toHaveURL(`${baseURL}${href}`);
   await page.waitForLoadState("networkidle");
 }
@@ -123,7 +127,8 @@ test("after B has signed in, Back and Forward show none of A's pages and keep B'
   };
 
   // Each page under Profile was reached through it.
-  const back = ["/profile", `/lists/${beeList}`, "/", "/inbox", "/profile", "/household", "/profile", "/contacts", "/profile", `/lists/${own}`, "/"];
+  // A list page has no tabs, so it was left for "/" by its arrow.
+  const back = ["/profile", "/", `/lists/${beeList}`, "/", "/inbox", "/profile", "/household", "/profile", "/contacts", "/profile", "/", `/lists/${own}`, "/"];
   for (const path of back) {
     await page.goBack();
     await expect(page).toHaveURL(`${baseURL}${path}`);
@@ -135,7 +140,7 @@ test("after B has signed in, Back and Forward show none of A's pages and keep B'
     if (path === "/contacts") await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(en.contacts.title);
     if (path === "/" || path === "/household") await expect(page.locator(`a[href="/household/lists/${shared}"]`)).toHaveCount(0);
   }
-  for (const path of [`/lists/${own}`, "/profile", "/contacts", "/profile", "/household"]) {
+  for (const path of [`/lists/${own}`, "/", "/profile", "/contacts", "/profile", "/household"]) {
     await page.goForward();
     await expect(page).toHaveURL(`${baseURL}${path}`);
     await shown(`forward to ${path}`);

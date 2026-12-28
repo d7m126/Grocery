@@ -44,10 +44,6 @@
   padding: var(--space-1);
 }
 
-.tight > .actions {
-  padding: 0 var(--space-2) var(--space-2);
-}
-
 .name {
   font-weight: 600;
   /* A long name without spaces must not widen the page. */

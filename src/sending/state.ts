@@ -2,7 +2,7 @@ import type { Messages } from "@/i18n/messages";
 
 type SendingError = keyof Messages["sending"]["errors"];
 
-/** What the "send list" form shows. Success goes to the sent lists instead. */
+/** What the "send list" form shows. Success goes to the "Sent" page instead. */
 export type SendState = {
   /** Changes with every answer, to move the focus. */
   id: number;

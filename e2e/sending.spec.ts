@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { ar } from "../src/i18n/messages/ar";
 import { en } from "../src/i18n/messages/en";
 import { formatCount } from "../src/lists/format";
-import { lowContrastTexts, query, setLocale, signIn, type Locale } from "./helpers";
+import { expectSent, lowContrastTexts, query, sendButton, setLocale, signIn, type Locale } from "./helpers";
 
 // Long names without spaces are the worst case for a narrow screen.
 const data = {
@@ -94,14 +94,16 @@ for (const locale of ["en", "ar"] as const) {
       await a.page.goto(`/lists/${listId}`);
       await link(main(a.page), d.m.lists.send).click();
       await expect(main(a.page).getByText(t.noContacts)).toBeVisible();
-      await expect(link(main(a.page), d.m.contacts.title)).toHaveAttribute("href", "/contacts");
+      await expect(link(main(a.page), d.m.contacts.add)).toHaveAttribute("href", "/contacts");
       await expectLayout(a.page, locale);
 
       await befriend(a, b);
       await befriend(a, c);
       await a.page.reload();
-      await expect(currentTab(a.page)).toHaveText(d.m.lists.title);
-      await button(a.page, t.send).click();
+      // The bar of the page takes the place of the tabs.
+      await expect(a.page.getByRole("navigation")).toBeHidden();
+      await expect(sendButton(a.page)).toHaveText(d.m.lists.send);
+      await sendButton(a.page).click();
       await expect(alert(a.page)).toHaveText(t.errors.noRecipients);
       await expect(alert(a.page)).toBeFocused();
       await expect(main(a.page).getByRole("group")).toHaveAccessibleDescription(t.errors.noRecipients);
@@ -109,10 +111,12 @@ for (const locale of ["en", "ar"] as const) {
 
       await tick(a.page, d.b).check();
       await tick(a.page, d.c).check();
-      await button(a.page, t.send).click();
-      await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
-      await expect(status(a.page)).toHaveText(t.done.sent);
-      await expect(status(a.page)).toBeFocused();
+      await sendButton(a.page).click();
+      await expectSent(a.page, b.userId, c.userId);
+      await expect(a.page.getByRole("heading", { level: 1 })).toHaveText(t.after.title);
+      await expectLayout(a.page, locale);
+      await link(main(a.page), t.after.back).click();
+      await expect(a.page).toHaveURL(`${baseURL}/`);
       await expect(cards(a.page)).toHaveCount(2);
       for (const card of await cards(a.page).all()) await expect(card).toContainText(t.waitingForAnswer);
       await expect(currentTab(a.page)).toHaveText(d.m.lists.title);
@@ -212,8 +216,8 @@ for (const locale of ["en", "ar"] as const) {
 
       await a.page.goto(`/lists/${listId}/send`);
       await tick(a.page, d.b).check();
-      await button(a.page, t.send).click();
-      await expect(status(a.page)).toHaveText(t.done.sent);
+      await sendButton(a.page).click();
+      await expectSent(a.page, b.userId);
       const [{ id }] = await sentRows(a);
       await b.page.goto(`/inbox/list/${id}`);
 
@@ -225,6 +229,7 @@ for (const locale of ["en", "ar"] as const) {
       }
       expect(new Set(texts).size).toBe(1);
 
+      await link(main(a.page), t.after.back).click();
       await cards(a.page).getByRole("link").click();
       await button(a.page, t.cancel).click();
       await expect(status(a.page)).toHaveText(t.done.cancelled);
@@ -247,8 +252,8 @@ for (const locale of ["en", "ar"] as const) {
 
       await a.page.goto(`/lists/${listId}/send`);
       await tick(a.page, d.b).check();
-      await button(a.page, t.send).dblclick();
-      await expect(status(a.page)).toHaveText(t.done.sent);
+      await sendButton(a.page).dblclick();
+      await expectSent(a.page, b.userId);
       await a.page.waitForLoadState("networkidle");
       expect(await sentRows(a)).toHaveLength(1);
 
@@ -259,8 +264,9 @@ for (const locale of ["en", "ar"] as const) {
         );
       }
       await a.page.goto(`/lists/${listId}/send`);
-      await tick(a.page, d.b).check();
-      await button(a.page, t.send).click();
+      // The only contact is ticked already.
+      await expect(tick(a.page, d.b)).toBeChecked();
+      await sendButton(a.page).click();
       await expect(alert(a.page)).toHaveText(`${t.errors.waitingLimit} ${d.b}`);
       await expect(alert(a.page)).toBeFocused();
       await expect(tick(a.page, d.b)).toBeChecked();
@@ -277,21 +283,24 @@ for (const locale of ["en", "ar"] as const) {
 
       await a.page.goto(`/lists/${listId}`);
       await link(main(a.page), d.m.lists.send).click();
-      await button(a.page, t.send).click();
+      // The only contact is ticked, without JavaScript too.
+      await expect(tick(a.page, d.b)).toBeChecked();
+      await tick(a.page, d.b).uncheck();
+      await sendButton(a.page).click();
       await expect(alert(a.page)).toHaveText(t.errors.noRecipients);
 
       // A page reached by a link, so that Back does not return to a posted one.
       await a.page.goto(`/lists/${listId}/send`);
       await tick(a.page, d.b).check();
-      await button(a.page, t.send).click();
-      await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
-      await expect(status(a.page)).toHaveText(t.done.sent);
+      await sendButton(a.page).click();
+      await expectSent(a.page, b.userId);
+      await expect(main(a.page)).toContainText(t.after.textOne);
 
       // Back, then sending again on purpose.
       await a.page.goBack();
       await tick(a.page, d.b).check();
-      await button(a.page, t.send).click();
-      await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
+      await sendButton(a.page).click();
+      await expectSent(a.page, b.userId);
       expect(await sentRows(a)).toHaveLength(2);
 
       await b.page.goto("/");
@@ -325,12 +334,12 @@ for (const locale of ["en", "ar"] as const) {
       await link(main(a.page), d.m.lists.send).click();
       for (const count of [1, 2, 3]) {
         await tick(a.page, d.b).check();
-        await button(a.page, t.send).click();
-        await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
-        await expect(cards(a.page)).toHaveCount(count);
+        await sendButton(a.page).click();
+        await expectSent(a.page, b.userId);
+        await expect.poll(async () => (await sentRows(a)).length).toBe(count);
         await a.page.goBack();
         await expect(a.page).toHaveURL(`${baseURL}/lists/${listId}/send`);
-        await expect(button(a.page, t.send)).toBeEnabled();
+        await expect(sendButton(a.page)).toBeEnabled();
       }
       for (const user of [a, b]) await user.context.close();
     });
@@ -351,7 +360,7 @@ for (const locale of ["en", "ar"] as const) {
       await a.page.goto(`/lists/${listId}/send`);
       await tick(a.page, d.b).check();
       await outdate(a.page);
-      await button(a.page, t.send).click();
+      await sendButton(a.page).click();
       await expect(alert(a.page)).toHaveText(t.errors.reload);
       await expect(alert(a.page)).toBeFocused();
       await expect(tick(a.page, d.b)).toBeChecked();
@@ -361,8 +370,8 @@ for (const locale of ["en", "ar"] as const) {
       await a.page.unrouteAll({ behavior: "wait" });
       await a.page.reload();
       await tick(a.page, d.b).check();
-      await button(a.page, t.send).click();
-      await expect(status(a.page)).toHaveText(t.done.sent);
+      await sendButton(a.page).click();
+      await expectSent(a.page, b.userId);
       const [{ id }] = await sentRows(a);
 
       await b.page.goto(`/inbox/list/${id}`);
@@ -389,20 +398,20 @@ test("the send page waits for items that are still being saved", async ({ browse
     // Only the first action, the add, is held.
     route.request().headers()["next-action"] && !held.length ? void held.push(route) : route.fallback(),
   );
-  const name = main(a.page).getByLabel(en.lists.itemName, { exact: true }).first();
+  const name = a.page.locator("#add-name");
   await name.fill("Eggs");
   await name.press("Enter");
   await expect.poll(() => held.length).toBe(1);
   await link(main(a.page), en.lists.send).click();
   await expect(a.page).toHaveURL(`${baseURL}/lists/${listId}/send`);
   await expect(status(a.page)).toHaveText(en.sending.saving);
-  await expect(button(a.page, en.sending.send)).toBeDisabled();
+  await expect(sendButton(a.page)).toBeDisabled();
 
   await held[0].continue();
-  await expect(button(a.page, en.sending.send)).toBeEnabled();
+  await expect(sendButton(a.page)).toBeEnabled();
   await tick(a.page, "Omar").check();
-  await button(a.page, en.sending.send).click();
-  await expect(status(a.page)).toHaveText(en.sending.done.sent);
+  await sendButton(a.page).click();
+  await expectSent(a.page, b.userId);
   const [card] = await query<{ count: string }>(
     'SELECT count(*) FROM "SentItem" i JOIN "SentList" l ON l.id = i."sentListId" WHERE l."senderId" = $1',
     [a.userId],
@@ -446,7 +455,7 @@ for (const when of ["before the server", "losing the response"] as const) {
     const { a, b, listId, close } = await readyToSend(browser, baseURL!);
     await tick(a.page, "Omar").check();
     const request = await failNextAction(a.page, when);
-    await button(a.page, en.sending.send).click();
+    await sendButton(a.page).click();
     await expect(alert(a.page)).toHaveText(en.sending.errors.unavailable);
     await expect(alert(a.page)).toBeFocused();
     expect(request.failed).toBe(true);
@@ -455,8 +464,8 @@ for (const when of ["before the server", "losing the response"] as const) {
     await expect(tick(a.page, "Lina")).not.toBeChecked();
     expect(await recipients(a)).toEqual(when === "losing the response" ? [b.userId] : []);
 
-    await button(a.page, en.sending.send).click();
-    await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
+    await sendButton(a.page).click();
+    await expectSent(a.page, b.userId);
     expect(await recipients(a)).toEqual([b.userId]);
     await close();
   });
@@ -466,13 +475,13 @@ test("adding a recipient after a lost response gives one copy each", async ({ br
   const { a, b, c, close } = await readyToSend(browser, baseURL!);
   await tick(a.page, "Omar").check();
   await failNextAction(a.page, "losing the response");
-  await button(a.page, en.sending.send).click();
+  await sendButton(a.page).click();
   await expect(alert(a.page)).toHaveText(en.sending.errors.unavailable);
   expect(await recipients(a)).toEqual([b.userId]);
 
   await tick(a.page, "Lina").check();
-  await button(a.page, en.sending.send).click();
-  await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
+  await sendButton(a.page).click();
+  await expectSent(a.page, b.userId, c.userId);
   expect(await recipients(a)).toEqual([b.userId, c.userId].sort());
   await close();
 });
@@ -482,7 +491,7 @@ test("a contact removed meanwhile goes from the choices, and the rest can be sen
   await tick(a.page, "Omar").check();
   await tick(a.page, "Lina").check();
   await query('DELETE FROM "Contact" WHERE "userAId" = $1 AND "userBId" = $2', [a.userId, c.userId].sort());
-  await button(a.page, en.sending.send).click();
+  await sendButton(a.page).click();
   await expect(alert(a.page)).toHaveText(en.sending.errors.notContact);
   await expect(tick(a.page, "Lina")).toHaveCount(0);
   await expect(alert(a.page)).toBeVisible();
@@ -490,8 +499,8 @@ test("a contact removed meanwhile goes from the choices, and the rest can be sen
   await expect(a.page).toHaveURL(`${baseURL}/lists/${listId}/send`);
   expect(await recipients(a)).toEqual([]);
 
-  await button(a.page, en.sending.send).click();
-  await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
+  await sendButton(a.page).click();
+  await expectSent(a.page, b.userId);
   expect(await recipients(a)).toEqual([b.userId]);
   await close();
 });
@@ -504,14 +513,14 @@ test("removing the only contact meanwhile says so, with the error", async ({ bro
   await a.page.goto(`/lists/${listId}/send`);
   await tick(a.page, "Omar").check();
   await query('DELETE FROM "Contact" WHERE "userAId" = $1 OR "userBId" = $1', [a.userId]);
-  await button(a.page, en.sending.send).click();
+  await sendButton(a.page).click();
 
   await expect(alert(a.page)).toHaveText(en.sending.errors.notContact);
   await expect(alert(a.page)).toBeFocused();
   await expect(main(a.page).getByText(en.sending.noContacts)).toBeVisible();
-  await expect(link(main(a.page), en.contacts.title)).toHaveAttribute("href", "/contacts");
+  await expect(link(main(a.page), en.contacts.add)).toHaveAttribute("href", "/contacts");
   await expect(main(a.page).getByRole("checkbox")).toHaveCount(0);
-  await expect(button(a.page, en.sending.send)).toHaveCount(0);
+  await expect(sendButton(a.page)).toHaveCount(0);
   await expect(a.page).toHaveURL(`${baseURL}/lists/${listId}/send`);
   expect(await sentRows(a)).toEqual([]);
   for (const user of [a, b]) await user.context.close();
@@ -521,8 +530,8 @@ test("a failed Accept or Cancel shows the error by the buttons and can be repeat
   const { a, b, c, close } = await readyToSend(browser, baseURL!);
   await tick(a.page, "Omar").check();
   await tick(a.page, "Lina").check();
-  await button(a.page, en.sending.send).click();
-  await expect(a.page).toHaveURL(`${baseURL}/?note=sent`);
+  await sendButton(a.page).click();
+  await expectSent(a.page, b.userId, c.userId);
   const rows = () =>
     query<{ id: string; status: string }>(
       'SELECT id, status FROM "SentList" WHERE "senderId" = $1 AND "recipientId" = $2',

@@ -166,6 +166,16 @@ export const pastSent = {
   OR: [{ status: "declined" }, { finishedAt: { not: null } }],
 } satisfies Prisma.SentListWhereInput;
 
+/** The ID of the latest list in the sender's view that went to this person. */
+export async function newestSentTo(senderId: string, recipientId: string) {
+  const row = await getPrisma().sentList.findFirst({
+    where: { ...inSent(senderId), recipientId },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    select: { id: true },
+  });
+  return row?.id;
+}
+
 /** Changes whenever the lists of a view, or what they show about them, do. */
 export async function viewStamp(userId: string, side: "inbox" | "sent") {
   const rows = await getPrisma().sentList.findMany({

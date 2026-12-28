@@ -25,7 +25,7 @@
 
 .main {
   display: flex;
-  flex: 1 1 11rem;
+  flex: 1 1 var(--item-width, 11rem);
   min-inline-size: 0;
 }
 

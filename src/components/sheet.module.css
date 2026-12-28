@@ -41,7 +41,8 @@
   font-weight: 700;
 }
 
-.fields input {
+.fields input,
+.fields select {
   min-block-size: 3.125rem;
   border-radius: var(--radius-card);
   font-size: 1.0625rem;
@@ -58,7 +59,30 @@
   flex: 1 1 8rem;
 }
 
+/* A tap outside closes the sheet; for those who cannot, a button that is seen
+   when it has the focus. */
+.dismiss {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.dismiss:focus-visible {
+  position: static;
+  flex: none;
+  inline-size: auto;
+  block-size: auto;
+  min-block-size: var(--touch-size);
+  clip-path: none;
+}
+
 @media (scripting: none) {
+  .dismiss {
+    display: none;
+  }
+
   .sheet {
     display: flex;
     flex-direction: column;

@@ -204,7 +204,8 @@ through its lock so that the limits hold.
 ## Sending lists
 
 From a list, its owner sends a copy of it to contacts. Later changes to the list
-do not change the copy.
+do not change the copy. Sending leads to `/sent/done`, which says who got it; it
+names only the sender's contacts.
 
 The Lists page has four sections: what was sent to you, your own lists, what you
 sent, and the household's lists. Recipients accept or decline a list there, and
@@ -251,7 +252,8 @@ lock of the household, which also checks the membership. The rest is in
 
 ## Alerts and the home screen
 
-The tabs are Lists, New list and Profile. Lists shows how many received lists
+The tabs are Lists, New list and Profile; the pages of a list and of sending have
+a bar of their own at the bottom instead. Lists shows how many received lists
 wait for an answer; Profile shows how many contact requests and household
 invitations do, and its Contacts and Household rows show each. They go away by
 answering, not by looking. There are no push notifications. A visible page asks

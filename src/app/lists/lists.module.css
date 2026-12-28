@@ -1,31 +1,274 @@
 /* What the list pages add to the styles of the forms and of the contacts page. */
 
-/* The field takes the width; the button keeps to its text. */
-.addRow {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+/* The items of one's own list: one card, a row each. */
+.card {
+  margin: 0 0 0.625rem;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  list-style: none;
+  overflow: hidden;
 }
 
-.addRow input {
-  flex: 1;
-  min-inline-size: 0;
+.card li + li {
+  border-block-start: 1px solid var(--color-divider);
 }
 
-.more summary {
+/* The whole row opens the item. */
+.item {
   display: flex;
   align-items: center;
-  min-block-size: var(--touch-size);
-  color: var(--color-primary);
-  font-weight: 600;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-block-size: 3.5rem;
+  padding: 0.625rem 0.875rem;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  text-align: start;
   cursor: pointer;
 }
 
-.fields {
+/* Inside the card, which would hide an outline around it. */
+.item:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The amount and note go under the name when they do not fit beside it. */
+.itemTexts {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.itemName,
+.itemDetail {
+  max-inline-size: 100%;
+}
+
+.itemName {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.itemDetail {
+  color: var(--color-muted);
+  font-size: 0.9375rem;
+}
+
+.chevron {
+  display: flex;
+  flex: none;
+  color: var(--color-muted);
+}
+
+.chevron svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+:global([dir="rtl"]) .chevron svg {
+  transform: scaleX(-1);
+}
+
+.tap {
+  margin: 0 0 var(--space-3);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.empty {
+  margin-block: var(--space-6);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.sharedList {
+  margin-block-end: var(--space-4);
+}
+
+/* An item of a household list: its marks, and the button that opens it, which
+   goes under them when the screen is too narrow. */
+li.shared {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+}
+
+.sharedHead {
+  /* Narrower than on a received list, for the room that the button takes. */
+  --item-width: 7rem;
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+}
+
+/* The three dots, of the list and of a household item. */
+.options {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--touch-size);
+  block-size: var(--touch-size);
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+/* The field takes the width; the button keeps to its text, and goes under the
+   field when large text leaves no room beside it. */
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.625rem;
+}
+
+.addRow input {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+  min-block-size: 3.25rem;
+  margin: 0;
+  border-radius: var(--radius-card);
+  font-size: 1.0625rem;
+}
+
+.addRow button {
+  flex: none;
+  min-block-size: 3.25rem;
+  padding-inline: 1.25rem;
+  border-radius: var(--radius-card);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.addRow .tinted {
+  border: 0;
+  background: var(--color-tint);
+  color: var(--color-primary);
+}
+
+/* Items not added, in the bar: they scroll, to leave room for the page. */
+.failed {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  max-block-size: 30dvh;
+  overflow-y: auto;
+}
+
+/* As in bottom-bar.module.css: there the bar scrolls with the page. */
+@media (max-width: 18em), (max-height: 26em) {
+  .failed {
+    max-block-size: none;
+  }
+}
+
+/* The sheet with the options of the list. */
+.sheetContent {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.menu > * {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
   inline-size: 100%;
+  min-block-size: 3.25rem;
+  padding: 0;
+  border: 0;
+  border-block-end: 1px solid var(--color-divider);
+  background: none;
+  color: var(--color-text);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu svg {
+  flex: none;
+}
+
+.menu > .danger {
+  color: var(--color-error);
+}
+
+.fill button {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.fill .destroy {
+  border-color: var(--color-error);
+  background: var(--color-error);
+}
+
+/* Quantity and unit side by side. */
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.pair > * {
+  flex: 1 1 7rem;
+  min-inline-size: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.removeItem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-block-size: var(--touch-size);
+  border: 0;
+  background: none;
+  color: var(--color-error);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.removeItem:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Without JavaScript the sheet is part of the page, when there is one. */
+@media (scripting: none) {
+  .sheetArea {
+    margin-block-end: var(--space-4);
+  }
+
+  .noSheet {
+    display: none;
+  }
 }
 
 .wrap {
@@ -41,12 +284,4 @@
   padding: 0;
   border: 0;
   clip-path: inset(50%);
-}
-
-/* A link that looks like a button. */
-.send {
-  display: inline-flex;
-  align-items: center;
-  margin-block-end: var(--space-4);
-  text-decoration: none;
 }

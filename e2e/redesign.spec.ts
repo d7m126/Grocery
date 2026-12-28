@@ -12,6 +12,7 @@ import {
   setLocale,
   signIn,
   signInOnPage,
+  toTabs,
   type Locale,
 } from "./helpers";
 
@@ -72,9 +73,8 @@ for (const locale of ["en", "ar"] as const) {
       const [lists, create, profile] = [m.lists.title, m.lists.newList, m.profile.title];
       const cases: [string, string, "page" | "true", string | null][] = [
         ["/", lists, "page", null],
-        [`/lists/${own}`, lists, "true", "/"],
+        // An empty list cannot be sent, so its send page has no bar of its own.
         [`/lists/${own}/send`, lists, "true", `/lists/${own}`],
-        [`/household/lists/${shared}`, lists, "true", "/"],
         // Unfinished ones are on the Lists page.
         [`/inbox/list/${received}`, lists, "true", "/"],
         [`/sent/${sent}`, lists, "true", "/"],
@@ -96,6 +96,15 @@ for (const locale of ["en", "ar"] as const) {
         const arrow = page.locator("main header").getByRole("link", { name: m.back, exact: true });
         if (back) await expect(arrow, path).toHaveAttribute("href", back);
         else await expect(arrow, path).toHaveCount(0);
+        await expect(page.getByRole("banner"), path).toHaveCount(0);
+      }
+      // The pages of a list have their own bar in place of the tabs.
+      for (const [path, back] of [[`/lists/${own}`, "/"], [`/household/lists/${shared}`, "/"]]) {
+        await page.goto(path);
+        await expect(page.getByRole("navigation"), path).toBeHidden();
+        await expect(page.locator("main [data-bottom-bar]"), path).toBeVisible();
+        await expect(page.locator("h1"), path).toHaveCount(1);
+        await expect(page.locator("main header").getByRole("link", { name: m.back, exact: true }), path).toHaveAttribute("href", back);
         await expect(page.getByRole("banner"), path).toHaveCount(0);
       }
       // Finished and declined ones are in History.
@@ -513,11 +522,15 @@ for (const locale of ["en", "ar"] as const) {
         await page.goto(path);
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         const { end, bar } = await page.evaluate(() => {
+          // A list page has its own bar, which takes the place of the tabs.
+          const own = document.querySelector("main [data-bottom-bar]");
           const shown = [...document.querySelectorAll("main :is(a, button, input, p, h2, label, summary, li)")]
+            .filter((element) => !own?.contains(element))
             .filter((element) => element.checkVisibility() && element.getBoundingClientRect().height > 1);
           return {
             end: Math.max(...shown.map((element) => element.getBoundingClientRect().bottom)),
-            bar: document.querySelector("nav a[href='/lists/new'] > span")!.getBoundingClientRect().top,
+            // A bar that scrolls with the page, on a very low screen, covers nothing.
+            bar: (own ?? document.querySelector("nav a[href='/lists/new'] > span")!).getBoundingClientRect().top,
           };
         });
         expect(end, path).toBeLessThanOrEqual(bar);
@@ -539,7 +552,9 @@ for (const locale of ["en", "ar"] as const) {
       await page.locator("#add-name").fill("Eggs");
       await page.locator("#add-name").press("Enter");
       await expect(main(page).getByRole("alert").first()).toBeVisible();
+      await toTabs(page);
       await page.getByRole("navigation").locator('a[href="/profile"]').click();
+      await expect(page).toHaveURL(`${baseURL}/profile`);
       const notice = page.getByRole("region", { name: m.lists.notSavedTitle, exact: true });
       await expect(notice).toBeVisible();
       await expect(header).toHaveCSS("position", "static");

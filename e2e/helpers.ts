@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { Client, type QueryResultRow } from "pg";
 
 import { ar } from "../src/i18n/messages/ar";
@@ -96,6 +96,19 @@ export async function setLocale(context: BrowserContext, baseURL: string, locale
   await context.addCookies([{ name: "locale", value: locale, url: baseURL }]);
 }
 
+/** Hidden from sight until it has the focus, such as a sheet's button to close it. */
+export const isClippedAway = (control: Locator) =>
+  control.evaluate((element) => getComputedStyle(element).clipPath === "inset(50%)");
+
+/**
+ * A tap on a control of a sheet that is part of the page (without JavaScript):
+ * first scrolled to the middle, clear of the bar at the bottom, as a user would.
+ */
+export async function tapScrolled(control: Locator) {
+  await control.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await control.click();
+}
+
 /** WCAG contrast of every visible text against the background behind it. */
 export async function lowContrastTexts(page: Page) {
   return page.evaluate(() => {
@@ -187,8 +200,115 @@ export async function editName(page: Page, locale: Locale, name: string, js = tr
  * row, without loading the page anew, so that what it keeps survives.
  */
 export async function openFromProfile(page: Page, href: "/contacts" | "/household" | "/inbox") {
+  await toTabs(page);
   await page.getByRole("navigation").locator('a[href="/profile"]').click();
   await expect(page).toHaveURL(/\/profile$/);
   await page.locator(`main a[href="${href}"]`).click();
   await expect(page).toHaveURL((url) => url.pathname === href);
+}
+
+/**
+ * The pages of a list and of sending have a bar of their own instead of the
+ * tabs. This goes back by the header's arrow, without loading the page anew,
+ * until the tabs are there.
+ */
+export async function toTabs(page: Page) {
+  const bar = page.locator("[data-bottom-bar]");
+  while (await bar.count()) {
+    const back = page.locator("main header a").first();
+    const href = (await back.getAttribute("href"))!;
+    await back.click();
+    await expect(page).toHaveURL((url) => url.pathname === href);
+  }
+}
+
+/** The one sheet that is open; without JavaScript it is part of the page. */
+export const sheet = (page: Page) => page.getByRole("dialog");
+
+/** The field in the bar of a list page. */
+export const addField = (page: Page) => page.locator("#add-name");
+
+/** The buttons of the items of one's own list, each opening its sheet. */
+export const itemRows = (page: Page) => page.getByRole("main").locator('li > button[id^="open-"]');
+
+export type Details = { name?: string; quantity?: string; unit?: string; note?: string };
+
+/** Fills the fields of the "Edit item" sheet that is open. */
+export async function fillItem(page: Page, locale: Locale, { name, quantity, unit, note }: Details) {
+  const t = messages[locale].lists;
+  const field = (label: string) => sheet(page).getByLabel(label, { exact: true });
+  if (name !== undefined) await field(t.itemName).fill(name);
+  if (quantity !== undefined) await field(t.quantity).fill(quantity);
+  if (unit !== undefined) await field(t.unit).selectOption(unit);
+  if (note !== undefined) await field(t.note).fill(note);
+}
+
+export async function saveItem(page: Page, locale: Locale) {
+  await sheet(page)
+    .getByRole("button", { name: messages[locale].lists.save, exact: true })
+    .click();
+}
+
+/** Changes an item: its sheet is opened by `opener`, filled and saved. */
+export async function editItem(page: Page, locale: Locale, opener: Locator, details: Details) {
+  await opener.click();
+  await expect(sheet(page)).toBeVisible();
+  await fillItem(page, locale, details);
+  await saveItem(page, locale);
+  await expect(sheet(page)).toHaveCount(0);
+}
+
+export async function removeItem(page: Page, locale: Locale, opener: Locator) {
+  await opener.click();
+  await sheet(page)
+    .getByRole("button", { name: messages[locale].lists.removeItem, exact: true })
+    .click();
+}
+
+/** Adds by name, then with details by way of the item's sheet (one's own list). */
+export async function addItem(page: Page, locale: Locale, name: string, details?: Details) {
+  // The page is there, so that the count is of its items.
+  await expect(addField(page)).toBeVisible();
+  const before = await itemRows(page).count();
+  await addField(page).fill(name);
+  await addField(page).press("Enter");
+  await expect(itemRows(page)).toHaveCount(before + 1);
+  if (details) await editItem(page, locale, itemRows(page).last(), details);
+}
+
+/** The sheet with the options of the list, from the header. */
+export async function openListOptions(page: Page, locale: Locale) {
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: messages[locale].lists.listOptions, exact: true })
+    .click();
+  await expect(sheet(page)).toBeVisible();
+}
+
+export async function renameList(page: Page, locale: Locale, name: string) {
+  const t = messages[locale].lists;
+  await openListOptions(page, locale);
+  await sheet(page).getByRole("button", { name: t.rename, exact: true }).click();
+  await sheet(page).getByLabel(t.renameLabel, { exact: true }).fill(name);
+  await sheet(page).getByRole("button", { name: t.save, exact: true }).click();
+}
+
+export async function deleteList(page: Page, locale: Locale) {
+  const t = messages[locale].lists;
+  await openListOptions(page, locale);
+  await sheet(page).getByRole("button", { name: t.delete, exact: true }).click();
+  await sheet(page).getByRole("button", { name: t.deleteConfirm, exact: true }).click();
+}
+
+/** The submit button of the send page, whatever it is named after the ticks. */
+export const sendButton = (page: Page) =>
+  page.getByRole("main").locator('[data-bottom-bar] button[type="submit"]');
+
+/** On the page after sending, to exactly these people. */
+export async function expectSent(page: Page, ...userIds: string[]) {
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/sent/done" &&
+      url.searchParams.getAll("to").sort().join() === [...userIds].sort().join(),
+  );
 }
