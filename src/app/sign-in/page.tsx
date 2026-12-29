@@ -25,14 +25,17 @@ export default async function SignInPage({
   const { signIn } = await getMessages();
   const countries = countryOptions(await getLocale());
 
+  const mode = signInMode();
+  // Only Saudi numbers can sign in with Firebase or without a code.
+  const saudiOnly = countries.filter(({ code }) => code === defaultCountry);
+
   let form;
-  if (signInMode() === "firebase") {
+  if (mode === "firebase") {
     const config = firebaseWebConfig();
     form = config ? (
       <FirebaseSignInForm
         config={config}
-        // Only Saudi numbers can sign in with Firebase.
-        countries={countries.filter(({ code }) => code === defaultCountry)}
+        countries={saudiOnly}
         next={next}
       />
     ) : (
@@ -40,6 +43,8 @@ export default async function SignInPage({
         {signIn.errors.unavailable}
       </p>
     );
+  } else if (mode === "open") {
+    form = <SignInForm open countries={saudiOnly} defaultCountry={defaultCountry} next={next} />;
   } else {
     form = <SignInForm countries={countries} defaultCountry={defaultCountry} next={next} />;
   }

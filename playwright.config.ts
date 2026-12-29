@@ -2,6 +2,8 @@ import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 import * as firebase from "./e2e/firebase/settings";
+import * as open from "./e2e/open/settings";
+import { openDatabaseUrl } from "./tests/open-database";
 
 if (existsSync(".env")) {
   process.loadEnvFile(".env");
@@ -15,7 +17,7 @@ if (!testDatabaseUrl) {
 const port = 3100; // Not 3000, so a running dev server is left alone.
 const baseURL = `http://localhost:${port}`;
 
-// What both servers are given.
+// What every server is given.
 const env = {
   DATABASE_URL: testDatabaseUrl,
   AUTH_SECRET: "test-only-secret-not-for-real-use-0123456789",
@@ -61,6 +63,20 @@ export default defineConfig({
         FIREBASE_API_KEY: "stub-api-key",
         NEXT_TELEMETRY_DISABLED: "1",
         NODE_OPTIONS: firebase.stubOptions(),
+      },
+    },
+    {
+      // SIGN_IN_MODE=open, with a database of its own: its hourly limit for new
+      // accounts counts every user, and the other tests make many.
+      command: `node node_modules/prisma/build/index.js migrate deploy && node node_modules/next/dist/bin/next start -p ${open.port}`,
+      url: open.openURL,
+      timeout: 60_000,
+      reuseExistingServer: false,
+      env: {
+        ...env,
+        DATABASE_URL: openDatabaseUrl("open_e2e"),
+        SIGN_IN_MODE: "open",
+        NEXT_TELEMETRY_DISABLED: "1",
       },
     },
   ],

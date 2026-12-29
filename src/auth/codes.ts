@@ -12,6 +12,8 @@ export const MAX_ATTEMPTS_PER_CODE = 5;
 export const MAX_WRONG_GUESSES_PER_DAY = 20;
 export const RESEND_WAIT_SECONDS = 60;
 export const MAX_CODES_PER_PHONE_PER_HOUR = 5;
+/** Over the whole app, and only in open mode, where a number is not proven. */
+export const MAX_NEW_OPEN_USERS_PER_HOUR = 50;
 
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -72,6 +74,33 @@ export async function userForPhone(phone: string): Promise<string> {
     return findOrCreateUser(tx, phone);
   }, transactionOptions);
   // No codes are created here, so this is where expired sessions are removed.
+  await removeExpired();
+  return id;
+}
+
+/**
+ * The account of a number that was not proven at all (open mode). Null if it
+ * would be a new one and too many were made in the last hour.
+ */
+export async function openUserForPhone(phone: string): Promise<string | null> {
+  // Looked up first, so that an existing account never waits for the lock.
+  const existing = await getPrisma().user.findUnique({ where: { phone }, select: { id: true } });
+  const id = existing?.id ?? await getPrisma().$transaction(async (tx) => {
+    // The send lock: parallel requests must not all pass the limit.
+    await lockSending(tx);
+    await lockPhone(tx, phone);
+    const user = await tx.user.findUnique({ where: { phone }, select: { id: true } });
+    if (user) return user.id;
+
+    const recent = await tx.user.count({
+      where: { createdAt: { gt: new Date(Date.now() - HOUR_MS) } },
+    });
+    if (recent >= MAX_NEW_OPEN_USERS_PER_HOUR) {
+      console.warn("The hourly limit for new accounts in open mode is reached.");
+      return null;
+    }
+    return findOrCreateUser(tx, phone);
+  }, transactionOptions);
   await removeExpired();
   return id;
 }
@@ -232,7 +261,7 @@ export async function verifyCode(phone: string, code: string): Promise<VerifyRes
   }, transactionOptions);
 }
 
-/** Simple cleanup, run on sending a code and on signing in with Firebase. */
+/** Simple cleanup, run on sending a code and on signing in without one of ours. */
 async function removeExpired(): Promise<void> {
   try {
     const now = Date.now();

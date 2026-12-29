@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { signInAction } from "@/auth/actions";
+import { openSignInAction, signInAction } from "@/auth/actions";
 import type { CountryOption } from "@/auth/countries";
 import type { SignInState } from "@/auth/sign-in-state";
 import { useMessages } from "@/i18n/client";
@@ -40,9 +40,16 @@ export function SignInForm({
   countries,
   defaultCountry,
   next,
-}: Readonly<{ countries: CountryOption[]; defaultCountry: string; next: string }>) {
+  open = false,
+}: Readonly<{
+  countries: CountryOption[];
+  defaultCountry: string;
+  next: string;
+  /** SIGN_IN_MODE=open: the number alone signs in, and there is no code step. */
+  open?: boolean;
+}>) {
   const { signIn } = useMessages();
-  const [state, action, pending] = useActionState(signInAction, {
+  const [state, action, pending] = useActionState(open ? openSignInAction : signInAction, {
     id: 0,
     step: "phone",
     country: defaultCountry,
@@ -86,6 +93,7 @@ export function SignInForm({
       // A new key per answer: React empties a form after its action.
       <form key={state.id} action={action} className={styles.form}>
         {hidden("send")}
+        {open && <p className={styles.notice}>{signIn.openNotice}</p>}
         <label htmlFor="country">{signIn.country}</label>
         <select id="country" name="country" className={styles.field} defaultValue={state.country}>
           {countries.map(({ code, label }) => (
@@ -114,7 +122,7 @@ export function SignInForm({
           </p>
         )}
         <button type="submit" className={styles.primary} disabled={pending}>
-          {signIn.sendCode}
+          {open ? signIn.title : signIn.sendCode}
         </button>
       </form>
     );

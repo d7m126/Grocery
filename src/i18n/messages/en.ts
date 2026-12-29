@@ -489,6 +489,8 @@ export const en = {
     country: "Country code",
     phone: "Mobile number",
     sendCode: "Send code",
+    // Only with SIGN_IN_MODE=open.
+    openNotice: "Test version: no code needed. Do not add private information.",
     codeSent: "We sent a 6-digit code to",
     enterCode: "Enter the 6-digit code for",
     code: "Code",
@@ -524,7 +526,7 @@ export const en = {
       sendFailed: "We could not send the code. Please try again.",
       smsUnavailable: "We cannot send codes right now. Please try again later.",
       unavailable: "Sign-in is not working right now. Please try again later.",
-      // Only with Firebase.
+      // With Firebase; the first also at the limit of the test mode.
       tooManyTries: "Too many tries. Please try again later.",
       quota: "No more codes can be sent right now. Please try again later.",
       offline: "No internet connection. Check it and try again.",

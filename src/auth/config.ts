@@ -14,17 +14,18 @@ export function getAuthSecret(): string {
   return secret;
 }
 
-export type SignInMode = "code" | "firebase";
+export type SignInMode = "code" | "firebase" | "open";
 
 /**
- * Which way of signing in is on: our own codes (the default) or Firebase. Only
- * one at a time. Null if the setting is wrong: then neither works.
+ * Which way of signing in is on: our own codes (the default), Firebase, or
+ * "open", a phone number alone, for testing. Only one at a time. Null if the
+ * setting is wrong: then none works.
  */
 export function signInMode(): SignInMode | null {
   const value = process.env.SIGN_IN_MODE?.trim();
   if (!value) return "code";
-  if (value === "code" || value === "firebase") return value;
-  console.error('SIGN_IN_MODE must be "code" or "firebase". Nobody can sign in. See README.md.');
+  if (value === "code" || value === "firebase" || value === "open") return value;
+  console.error('SIGN_IN_MODE must be "code", "firebase" or "open". Nobody can sign in. See README.md.');
   return null;
 }
 

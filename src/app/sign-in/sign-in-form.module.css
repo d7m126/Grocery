@@ -46,6 +46,17 @@
   font-weight: 600;
 }
 
+/* The warning of the test mode. */
+.notice {
+  margin: 0;
+  padding: var(--space-3);
+  border: 2px solid var(--color-error);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-error);
+  font-weight: 600;
+}
+
 .hint {
   margin: 0;
   color: var(--color-muted);

@@ -25,6 +25,11 @@ export function checkSettings() {
   const mode = signInMode();
   if (mode === "firebase") firebaseWebConfig();
   if (mode === "code") checkCodeSettings();
+  if (mode === "open") {
+    console.warn(
+      "WARNING: SIGN_IN_MODE=open lets anyone sign in as anyone, with only a phone number. It is for testing: never use it with real people's data. See README.md.",
+    );
+  }
 }
 
 function checkDatabaseUrl(tlsNameSet: boolean) {

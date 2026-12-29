@@ -75,7 +75,7 @@ The app reads its settings from the environment:
 | `DATABASE_URL` | The database address |
 | `DATABASE_TLS_NAME` | Optional: the name in the database's certificate, if the address has another, see [TLS](#the-app-cannot-reach-the-database-tls) |
 | `DATABASE_POOL_MAX` | Optional: database connections kept open by each running copy, default 10 |
-| `SIGN_IN_MODE` | Optional: `code` (default) or `firebase`, see below |
+| `SIGN_IN_MODE` | Optional: `code` (default), `firebase` or, for testing only, `open`, see below |
 | `FIREBASE_PROJECT_ID` | The Firebase project, for `firebase` mode |
 | `FIREBASE_API_KEY` | The project's web API key, for `firebase` mode. Not a secret |
 | `AUTH_SECRET` | At least 32 random characters. Sign-in with our own codes does not work without it |
@@ -95,7 +95,8 @@ wrong (never their values). It still starts.
 
 ## Sign in
 
-People sign in with a mobile number and a 6-digit code.
+People sign in with a mobile number and a 6-digit code (except in the
+[test mode](#open-mode-for-testing-only) without codes).
 
 **While developing**, set `SMS_PROVIDER=console`. No SMS is sent: the code is
 written to the terminal that runs the app, on a line like
@@ -183,6 +184,52 @@ public keys from `www.googleapis.com`. Tokens of the Auth emulator are refused.
 
 A token can be used more than once in those 5 minutes. The server does not ask
 Firebase whether an account was disabled or signed out there.
+
+### Open mode, for testing only
+
+With `SIGN_IN_MODE=open`, a Saudi (+966) mobile number alone signs in: no code
+is sent or asked for.
+
+**Warning:** anyone who knows or guesses a number can open its account, read it
+and change it, or make an account with another person's number. Never use this
+with real people's data. It is only for a limited test period, and the sign-in
+page says that it is a test version. `AUTH_SECRET`, the SMS settings and the
+Firebase settings are not needed.
+
+At most 50 new accounts can be made in an hour, over the whole app, because the
+database is small. Signing in to an existing account is not limited. An account
+stays signed in on its 20 newest sign-ins only; older ones are signed out.
+
+To end the test:
+
+1. Set `SIGN_IN_MODE` to `code` or `firebase` again (or remove it, which means
+   `code`) and restart the app.
+2. Sign everyone out, or those who signed in without a code stay signed in. In
+   the database (see [Backups](#8-backups) for how to reach it):
+
+   ```sql
+   DELETE FROM "Session";
+   ```
+
+3. Delete the test accounts, since someone may have made one with another
+   person's number. Make a [backup](#8-backups) first. Then replace
+   `START_OF_TEST` and `END_OF_TEST` below with when the test began and ended,
+   written as year-month-day hour:minute and the time zone, `YYYY-MM-DD HH:MM+03`
+   for Saudi time. This deletes the accounts made between the two with their
+   data, and then households that are left empty:
+
+   ```sql
+   BEGIN;
+   DELETE FROM "User"
+     WHERE "createdAt" >= 'START_OF_TEST' AND "createdAt" < 'END_OF_TEST';
+   DELETE FROM "Household" h WHERE NOT EXISTS
+     (SELECT 1 FROM "HouseholdMember" m WHERE m."householdId" = h.id);
+   COMMIT;
+   ```
+
+Lists that a test account sent or received also disappear for the older
+accounts. Accounts made before the test were open to anyone during it too, and
+this does not undo changes made to them.
 
 ## Contacts
 
@@ -410,7 +457,7 @@ Add these to the app's environment variables:
 | `DATABASE_URL` | the database address | Tarout, from step 2 |
 | `NODE_EXTRA_CA_CERTS` | `/app/db-ca.pem` | type it, see [TLS](#the-app-cannot-reach-the-database-tls) |
 | `DATABASE_TLS_NAME` | `db.tarout.app` | type it, see [TLS](#the-app-cannot-reach-the-database-tls) |
-| `SIGN_IN_MODE` | `firebase` | type it |
+| `SIGN_IN_MODE` | `firebase` (or `open` for a [test period](#open-mode-for-testing-only), without the two below) | type it |
 | `FIREBASE_PROJECT_ID` | your project's ID | Firebase console, project settings |
 | `FIREBASE_API_KEY` | the web API key | Firebase console, the project's web app |
 

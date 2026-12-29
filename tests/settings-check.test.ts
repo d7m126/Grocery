@@ -76,6 +76,44 @@ describe("checkSettings", () => {
     expect(warn.mock.calls[0][0]).toContain("sign in as anyone");
   });
 
+  const open = { DATABASE_URL: GOOD_DATABASE, SIGN_IN_MODE: "open" };
+
+  it("in open mode warns once, and asks for no SMS, Firebase or AUTH_SECRET setting", () => {
+    run(open);
+    expect(said()).toHaveLength(1);
+    expect(warn.mock.calls[0][0]).toContain("SIGN_IN_MODE=open");
+    expect(warn.mock.calls[0][0]).toContain("sign in as anyone");
+    expect(warn.mock.calls[0][0]).not.toMatch(/AUTH_SECRET|SMS_|FIREBASE_/);
+  });
+
+  it("in open mode says nothing about, and prints no value of, wrong code or Firebase settings", () => {
+    run({
+      ...open,
+      AUTH_SECRET: SECRET,
+      SMS_PROVIDER: SECRET,
+      SMS_LIMIT_PER_IP_PER_HOUR: SECRET,
+      SMS_LIMIT_GLOBAL_PER_HOUR: SECRET,
+      FIREBASE_PROJECT_ID: `${SECRET} x`,
+      FIREBASE_API_KEY: `${SECRET} y`,
+    });
+    expect(said()).toHaveLength(1);
+  });
+
+  it("in open mode still checks the database settings", () => {
+    const lines = run({ SIGN_IN_MODE: "open" });
+    expect(lines).toContain("DATABASE_URL is not set");
+    expect(lines).toContain("SIGN_IN_MODE=open");
+  });
+
+  it("warns about open mode at the start of a production server", async () => {
+    settings(open);
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    await register();
+    expect(said().join("\n")).toContain("SIGN_IN_MODE=open");
+    expect(said().join("\n")).not.toContain(SECRET);
+  });
+
   it.each([
     ["DATABASE_URL", undefined],
     ["DATABASE_URL", ""],

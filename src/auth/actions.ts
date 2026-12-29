@@ -6,14 +6,23 @@ import { redirect } from "next/navigation";
 import { getMessages } from "@/i18n/server";
 
 import { clientIp } from "./client-ip";
-import { CODE_LENGTH, requestCode, userForPhone, verifyCode } from "./codes";
+import {
+  CODE_LENGTH,
+  openUserForPhone,
+  requestCode,
+  userForPhone,
+  verifyCode,
+} from "./codes";
 import { signInMode, trustedProxyHops } from "./config";
 import { toAsciiDigits } from "./digits";
 import { verifyFirebaseToken } from "./firebase";
 import { parseMobile, toCountry } from "./phone";
 import { safeReturnPath } from "./return-path";
-import { endSession, startSession } from "./session";
+import { endSession, keepNewestSessions, startSession } from "./session";
 import type { FirebaseSignInResult, SignInState } from "./sign-in-state";
+
+// In open mode anyone can sign in again and again; the database is small.
+const MAX_OPEN_SESSIONS_PER_USER = 20;
 
 const text = (formData: FormData, name: string) => {
   const value = formData.get(name);
@@ -33,7 +42,7 @@ export async function signInAction(
 
   if (intent === "change") return { ...state, step: "phone" };
 
-  // In Firebase mode no code of our own is sent or accepted.
+  // In the other modes no code of our own is sent or accepted.
   if (signInMode() !== "code") {
     console.error("Own sign-in codes are off: SIGN_IN_MODE is not code.");
     return { ...state, step: "phone", error: "unavailable" };
@@ -100,6 +109,48 @@ export async function firebaseSignInAction(
   }
 
   redirect(safeReturnPath(next));
+}
+
+/**
+ * Signs in with a phone number alone, without proving it. For testing: only
+ * with SIGN_IN_MODE=open. The previous state is not trusted.
+ */
+export async function openSignInAction(
+  _previous: SignInState,
+  formData: FormData,
+): Promise<SignInState> {
+  const country = toCountry(formData.get("country"));
+  const input = text(formData, "phone").slice(0, 40);
+  const state: SignInState = {
+    id: Date.now(),
+    step: "phone",
+    country,
+    phone: input,
+    waitSeconds: 0,
+  };
+
+  if (signInMode() !== "open") {
+    console.error("Sign-in without a code is off: SIGN_IN_MODE is not open.");
+    return { ...state, error: "unavailable" };
+  }
+
+  const phone = parseMobile(input, country);
+  if (!phone) return { ...state, error: "invalidPhone" };
+  // Saudi numbers only, as with Firebase.
+  if (!phone.startsWith("+966")) return { ...state, error: "numberNotAllowed" };
+
+  try {
+    const userId = await openUserForPhone(phone);
+    if (!userId) return { ...state, error: "tooManyTries" };
+    await startSession(userId);
+    await keepNewestSessions(userId, MAX_OPEN_SESSIONS_PER_USER);
+  } catch (error) {
+    // Only the name: a database error's text could hold the number.
+    console.error("Sign-in failed:", error instanceof Error ? error.name : "unknown error");
+    return { ...state, error: "unavailable" };
+  }
+
+  redirect(safeReturnPath(formData.get("next")));
 }
 
 export async function signOut() {

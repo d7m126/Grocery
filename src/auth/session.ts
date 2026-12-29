@@ -78,6 +78,20 @@ export async function startSession(userId: string): Promise<void> {
   store.set(sessionCookie, token, sessionCookieOptions());
 }
 
+/** Signs a user out everywhere but their `keep` newest sign-ins. */
+export async function keepNewestSessions(userId: string, keep: number): Promise<void> {
+  const older = await getPrisma().session.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    skip: keep,
+    select: { tokenHash: true },
+  });
+  if (!older.length) return;
+  await getPrisma().session.deleteMany({
+    where: { tokenHash: { in: older.map(({ tokenHash }) => tokenHash) } },
+  });
+}
+
 export async function endSession(): Promise<void> {
   const store = await cookies();
   const token = store.get(sessionCookie)?.value;
